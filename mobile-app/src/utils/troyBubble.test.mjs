@@ -55,6 +55,7 @@ test('a paragraph is a column, not the wrapping row that measured long text as o
   assert.equal(p.marginTop, 0);
   assert.equal(p.marginBottom, 4);
   assert.equal(TROY_MARKDOWN_STYLE.textgroup.flexShrink, 1);
+  assert.deepEqual(TROY_MARKDOWN_STYLE.image, { flex: 0, width: '100%' });
 });
 
 test("the paragraph override wins over the library's wrapping row default", async () => {

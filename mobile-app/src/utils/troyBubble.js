@@ -1,7 +1,7 @@
 /**
  * TroyStack - the layout of a chat bubble in Troy's chat
  *
- * A reply on Jon's iPhone 12/13 showed cut off mid word, its last line
+ * A reply on an iPhone 12/13 showed cut off mid word, its last line
  * running past the bubble's right edge with blank space under it, above the
  * Total Stack Value card. The saved reply was whole. Two things in the
  * bubble's layout let that happen.
@@ -44,6 +44,9 @@ export const TROY_MARKDOWN_STYLE = Object.freeze({
     width: '100%',
   },
   textgroup: { flexShrink: 1 },
+  // The library sizes an image with flex 1, which in a column would set its
+  // height to nothing, so an image keeps the paragraph's width instead.
+  image: { flex: 0, width: '100%' },
   strong: { fontWeight: '700' },
   em: { fontStyle: 'italic' },
   bullet_list: { marginTop: 2, marginBottom: 2 },
