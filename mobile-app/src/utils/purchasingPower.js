@@ -86,6 +86,7 @@ export function pp1971(data) {
       key: 'goldOil',
       title: 'Gold vs. Oil',
       then: ppNumber(data.goldOilRatio1971) || ppNumber(RATIOS_1971.goldOil),
+      fromTable: !ppNumber(data.goldOilRatio1971),
       today: goldToday,
       metal: 'gold',
       unit: 'barrels of oil',
@@ -97,6 +98,7 @@ export function pp1971(data) {
       key: 'silverGas',
       title: 'Silver vs. Gasoline',
       then: ppNumber(data.silverGasRatio1971) || ppNumber(RATIOS_1971.silverGas),
+      fromTable: !ppNumber(data.silverGasRatio1971),
       today: silverToday,
       metal: 'silver',
       unit: 'gallons of gas',
@@ -105,8 +107,13 @@ export function pp1971(data) {
   return out;
 }
 
-export const PP_1971_NOTE = "Gold and silver didn't just keep up. They outperformed real goods over 50 years.";
+export const PP_1971_NOTE = "Gold and silver didn't just keep up. They outperformed real goods since 1971.";
 export const PP_1971_SOURCE = '1971 figures are annual averages: LBMA gold, Handy & Harman silver, EIA crude and gasoline.';
+
+/** Whether the sheet has anything to show. */
+export function ppHasAny(data) {
+  return ppSections(data).length > 0 || pp1971(data).length > 0;
+}
 
 /** The rows for the small card inside Troy's reply. */
 export function ppCardRows(data) {

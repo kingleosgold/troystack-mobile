@@ -43,7 +43,7 @@ import { alertSaved, alertNotSavedCopy, mergeSyncedAlerts, deletedSinceStart, de
 import { latestWriteQueue } from './src/utils/profileWrites';
 import { plainDashes, isQuotaRefusal, troyLimitPrompt, GUEST_MESSAGE_MAX, answeredTurns, guestAskBody, readGuestAsk, guestQuota, guestQuestionsLeft, guestQuestionsLine, guestLimitPrompt, FREE_PLAN_LINE, replyTimeLabel, groupConversations, FREE_CHAT_HISTORY, chatHistoryNote } from './src/utils/troyChat';
 import { bubbleFrame, TROY_MARKDOWN_STYLE } from './src/utils/troyBubble';
-import { ppSections, pp1971, ppCardRows, PP_1971_NOTE, PP_1971_SOURCE } from './src/utils/purchasingPower';
+import { ppSections, pp1971, ppCardRows, ppHasAny, PP_1971_NOTE, PP_1971_SOURCE } from './src/utils/purchasingPower';
 import { unlockLine, TROY_GOLD_LINE, TROY_FREE_DAILY_QUESTIONS, speakFailure, listenRefusedPrompt, listenLimitPrompt, priceHistoryPrompt, upsellPlan, upsellTrial } from './src/utils/goldOffer';
 import { pullFailedAlert, pullFailedDue, pullUnsentDue, recordSyncOutcome } from './src/utils/pullFailed';
 import { unsentCount, unsentSignOutAlert } from './src/utils/signOutUnsent';
@@ -654,7 +654,7 @@ function PreviewPurchasingPower({ data }) {
               </View>
             ))}
             <Text style={{ color: '#52525b', fontSize: 12, fontStyle: 'italic' }}>{PP_1971_NOTE}</Text>
-            <Text style={{ color: '#52525b', fontSize: 11, marginTop: 6 }}>{PP_1971_SOURCE}</Text>
+            {then1971.some((l) => l.fromTable) && <Text style={{ color: '#52525b', fontSize: 11, marginTop: 6 }}>{PP_1971_SOURCE}</Text>}
           </View>
         </>
       )}
@@ -794,10 +794,10 @@ function InlinePurchasingPowerCard({ data, onExpand }) {
   if (!data) return null;
   const cardRows = ppCardRows(data);
   const goldOil = pp1971(data).find((l) => l.key === 'goldOil');
-  if (cardRows.length === 0 && !goldOil) return null;
+  if (!ppHasAny(data)) return null;
   return (
     <View style={INLINE_CARD_STYLE}>
-      {cardRows.length > 0 && <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginBottom: 6 }}>Your Stack Buys</Text>}
+      <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginBottom: 6 }}>{cardRows.length > 0 ? 'Your Stack Buys' : 'Purchasing Power'}</Text>
       {cardRows.map((r) => (
         <View key={r.label} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 2 }}>
           <Text style={{ color: '#DAA520', fontSize: 13, fontWeight: '700', marginRight: 4 }}>{r.value}</Text>

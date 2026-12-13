@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ppNumber, ppSections, pp1971, ppCardRows, RATIOS_1971, PP_1971_NOTE, PP_1971_SOURCE } from './purchasingPower.js';
+import { ppNumber, ppSections, pp1971, ppCardRows, ppHasAny, RATIOS_1971, PP_1971_NOTE, PP_1971_SOURCE } from './purchasingPower.js';
 
 // What the sheet got on an iPhone 12/13: oil first, blanks, no 1971 figures.
 const SEEN = {
@@ -94,4 +94,26 @@ test('App.js draws the sheet and card from these rules, with no hardcoded suit, 
   for (const part of [sheet, card]) {
     assert.doesNotMatch(part, /suits|~\$85|\$1,850|~\$29|stackBarrelsOfOil|—/);
   }
+});
+
+test('rounding edges: a value that rounds to nothing hides, one that rounds up shows', () => {
+  assert.equal(ppNumber(0.04), null);
+  assert.equal(ppNumber(0.05), '0.1');
+  assert.equal(pp1971({ ...SEEN, goldOilRatio1971: '15.2' })[0].then, '15.2');
+});
+
+test('the 1971 source line goes only with table figures', () => {
+  assert.equal(pp1971(SEEN)[0].fromTable, true);
+  assert.equal(pp1971({ ...SEEN, goldOilRatio1971: 15.2 })[0].fromTable, false);
+});
+
+test("the card stays, with its way into the sheet, when only the per ounce rows came", () => {
+  const guest = { goldPerMedianRent: 2.4, silverPerHoursOfLabor: 2.6 };
+  assert.equal(ppHasAny(guest), true);
+  assert.deepEqual(ppCardRows(guest), []);
+  assert.equal(ppHasAny({}), false);
+  const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
+  const c = app.indexOf('function InlinePurchasingPowerCard(');
+  const card = app.slice(c, app.indexOf('\n}\n', c));
+  assert.match(card, /if \(!ppHasAny\(data\)\) return null;/);
 });
