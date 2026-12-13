@@ -43,6 +43,7 @@ import { alertSaved, alertNotSavedCopy, mergeSyncedAlerts, deletedSinceStart, de
 import { latestWriteQueue } from './src/utils/profileWrites';
 import { plainDashes, isQuotaRefusal, troyLimitPrompt, GUEST_MESSAGE_MAX, answeredTurns, guestAskBody, readGuestAsk, guestQuota, guestQuestionsLeft, guestQuestionsLine, guestLimitPrompt, FREE_PLAN_LINE, replyTimeLabel, groupConversations, FREE_CHAT_HISTORY, chatHistoryNote } from './src/utils/troyChat';
 import { bubbleFrame, TROY_MARKDOWN_STYLE } from './src/utils/troyBubble';
+import { ppSections, pp1971, ppCardRows, ppHasAny, PP_1971_NOTE, PP_1971_SOURCE } from './src/utils/purchasingPower';
 import { unlockLine, TROY_GOLD_LINE, TROY_FREE_DAILY_QUESTIONS, speakFailure, listenRefusedPrompt, listenLimitPrompt, priceHistoryPrompt, upsellPlan, upsellTrial } from './src/utils/goldOffer';
 import { pullFailedAlert, pullFailedDue, pullUnsentDue, recordSyncOutcome } from './src/utils/pullFailed';
 import { unsentCount, unsentSignOutAlert } from './src/utils/signOutUnsent';
@@ -612,64 +613,51 @@ function PreviewSpeculation({ data }) {
 }
 
 function PreviewPurchasingPower({ data }) {
-  if (!data) return <Text style={{ color: '#52525b', padding: 24 }}>No purchasing power data available</Text>;
+  const sections = ppSections(data);
+  const then1971 = pp1971(data);
+  if (sections.length === 0 && then1971.length === 0) return <Text style={{ color: '#52525b', padding: 24 }}>No purchasing power data available</Text>;
 
-  const PPRow = ({ icon, label, value, sub }) => (
+  const PPRow = ({ icon, label, value }) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 0.5, borderBottomColor: 'rgba(255,255,255,0.06)' }}>
       <Text style={{ fontSize: 18, width: 30, textAlign: 'center' }}>{icon}</Text>
       <View style={{ flex: 1, marginLeft: 10 }}>
         <Text style={{ color: '#d4d4d8', fontSize: 14 }}>{label}</Text>
-        {sub && <Text style={{ color: '#52525b', fontSize: 11, marginTop: 1 }}>{sub}</Text>}
       </View>
       <Text style={{ color: '#C9A84C', fontSize: 16, fontWeight: '700' }}>{value}</Text>
     </View>
   );
+  const TITLE_COLORS = { stack: '#fff', gold: '#D4A843', silver: '#C0C0C0' };
 
   return (
     <View style={{ padding: 16 }}>
-      {/* Section 1: Your Stack Buys */}
-      <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 4 }}>Your Stack Buys</Text>
-      <Text style={{ color: '#71717a', fontSize: 13, marginBottom: 12 }}>What your stack can actually purchase today</Text>
-      <View style={{ backgroundColor: '#1a1a1a', borderRadius: 12, paddingHorizontal: 14, marginBottom: 20 }}>
-        <PPRow icon="🛢" label="Barrels of crude oil" value={data.stackBarrelsOfOil?.toFixed(1)} sub="@ ~$85/barrel" />
-        <PPRow icon="🏠" label="Months of median rent" value={data.stackMonthsOfRent?.toFixed(1)} sub="@ ~$1,850/month US median" />
-        <PPRow icon="⏱" label="Hours of median labor" value={data.stackHoursOfLabor?.toLocaleString()} sub="@ ~$29/hour US median" />
-      </View>
-
-      {/* Section 2: Per Ounce of Gold */}
-      <Text style={{ color: '#D4A843', fontSize: 15, fontWeight: '700', marginBottom: 8 }}>Per Ounce of Gold</Text>
-      <View style={{ backgroundColor: '#1a1a1a', borderRadius: 12, paddingHorizontal: 14, marginBottom: 20 }}>
-        <PPRow icon="🛢" label="Barrels of crude oil" value={data.goldPerBarrelOfOil?.toFixed(1)} />
-        <PPRow icon="🏠" label="Months of median rent" value={data.goldPerMedianRent?.toFixed(1)} />
-        <PPRow icon="👔" label="Quality men's suits" value="~1" sub="Same as 1900 — gold holds value" />
-      </View>
-
-      {/* Section 3: Per Ounce of Silver */}
-      <Text style={{ color: '#C0C0C0', fontSize: 15, fontWeight: '700', marginBottom: 8 }}>Per Ounce of Silver</Text>
-      <View style={{ backgroundColor: '#1a1a1a', borderRadius: 12, paddingHorizontal: 14, marginBottom: 20 }}>
-        <PPRow icon="⛽" label="Gallons of gasoline" value={data.silverPerGallonOfGas?.toFixed(1)} />
-        <PPRow icon="⏱" label="Hours of median labor" value={data.silverPerHoursOfLabor?.toFixed(1)} />
-      </View>
-
-      {/* Section 4: vs 1971 */}
-      <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700', marginBottom: 8 }}>vs. 1971 (Nixon Shock)</Text>
-      <View style={{ backgroundColor: '#1a1a1a', borderRadius: 12, padding: 14 }}>
-        <View style={{ marginBottom: 12 }}>
-          <Text style={{ color: '#D4A843', fontSize: 13, fontWeight: '600', marginBottom: 4 }}>Gold vs. Oil</Text>
-          <Text style={{ color: '#a1a1aa', fontSize: 13, lineHeight: 18 }}>
-            1971: 1 oz gold bought ~{data.goldOilRatio1971} barrels of oil.{'\n'}
-            Today: 1 oz gold buys <Text style={{ color: '#C9A84C', fontWeight: '700' }}>{data.goldPerBarrelOfOil?.toFixed(1)}</Text> barrels.
-          </Text>
+      {sections.map((sec) => (
+        <View key={sec.key}>
+          <Text style={{ color: TITLE_COLORS[sec.key], fontSize: sec.key === 'stack' ? 18 : 15, fontWeight: '700', marginBottom: sec.subtitle ? 4 : 8 }}>{sec.title}</Text>
+          {!!sec.subtitle && <Text style={{ color: '#71717a', fontSize: 13, marginBottom: 12 }}>{sec.subtitle}</Text>}
+          <View style={{ backgroundColor: '#1a1a1a', borderRadius: 12, paddingHorizontal: 14, marginBottom: 20 }}>
+            {sec.rows.map((r) => <PPRow key={r.label} icon={r.icon} label={r.label} value={r.value} />)}
+          </View>
         </View>
-        <View style={{ marginBottom: 12 }}>
-          <Text style={{ color: '#C0C0C0', fontSize: 13, fontWeight: '600', marginBottom: 4 }}>Silver vs. Gasoline</Text>
-          <Text style={{ color: '#a1a1aa', fontSize: 13, lineHeight: 18 }}>
-            1971: 1 oz silver bought ~{data.silverGasRatio1971} gallons of gas.{'\n'}
-            Today: 1 oz silver buys <Text style={{ color: '#C9A84C', fontWeight: '700' }}>{data.silverPerGallonOfGas?.toFixed(1)}</Text> gallons.
-          </Text>
-        </View>
-        <Text style={{ color: '#52525b', fontSize: 12, fontStyle: 'italic' }}>Gold and silver didn't just keep up — they outperformed real goods over 50+ years.</Text>
-      </View>
+      ))}
+
+      {then1971.length > 0 && (
+        <>
+          <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700', marginBottom: 8 }}>vs. 1971 (Nixon Shock)</Text>
+          <View style={{ backgroundColor: '#1a1a1a', borderRadius: 12, padding: 14 }}>
+            {then1971.map((line) => (
+              <View key={line.key} style={{ marginBottom: 12 }}>
+                <Text style={{ color: line.metal === 'gold' ? '#D4A843' : '#C0C0C0', fontSize: 13, fontWeight: '600', marginBottom: 4 }}>{line.title}</Text>
+                <Text style={{ color: '#a1a1aa', fontSize: 13, lineHeight: 18 }}>
+                  1971: 1 oz {line.metal} bought about {line.then} {line.unit}.{'\n'}
+                  Today: 1 oz {line.metal} buys <Text style={{ color: '#C9A84C', fontWeight: '700' }}>{line.today}</Text> {line.unit}.
+                </Text>
+              </View>
+            ))}
+            <Text style={{ color: '#52525b', fontSize: 12, fontStyle: 'italic' }}>{PP_1971_NOTE}</Text>
+            {then1971.some((l) => l.fromTable) && <Text style={{ color: '#52525b', fontSize: 11, marginTop: 6 }}>{PP_1971_SOURCE}</Text>}
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -804,30 +792,21 @@ function InlineCostBasisCard({ data }) {
 
 function InlinePurchasingPowerCard({ data, onExpand }) {
   if (!data) return null;
+  const cardRows = ppCardRows(data);
+  const goldOil = pp1971(data).find((l) => l.key === 'goldOil');
+  if (!ppHasAny(data)) return null;
   return (
     <View style={INLINE_CARD_STYLE}>
-      <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginBottom: 6 }}>Your Stack Buys</Text>
-      {data.stackBarrelsOfOil != null && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 2 }}>
-          <Text style={{ color: '#DAA520', fontSize: 13, fontWeight: '700', marginRight: 4 }}>{Math.round(data.stackBarrelsOfOil).toLocaleString()}</Text>
-          <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>barrels of oil</Text>
+      <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginBottom: 6 }}>{cardRows.length > 0 ? 'Your Stack Buys' : 'Purchasing Power'}</Text>
+      {cardRows.map((r) => (
+        <View key={r.label} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 2 }}>
+          <Text style={{ color: '#DAA520', fontSize: 13, fontWeight: '700', marginRight: 4 }}>{r.value}</Text>
+          <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>{r.short}</Text>
         </View>
-      )}
-      {data.stackMonthsOfRent != null && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 2 }}>
-          <Text style={{ color: '#DAA520', fontSize: 13, fontWeight: '700', marginRight: 4 }}>{Math.round(data.stackMonthsOfRent).toLocaleString()}</Text>
-          <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>months of rent</Text>
-        </View>
-      )}
-      {data.silverPerGallonOfGas != null && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 2 }}>
-          <Text style={{ color: '#DAA520', fontSize: 13, fontWeight: '700', marginRight: 4 }}>{Math.round(data.stackHoursOfLabor || 0).toLocaleString()}</Text>
-          <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>hours of labor</Text>
-        </View>
-      )}
-      {data.goldOilRatio1971 != null && (
+      ))}
+      {!!goldOil && (
         <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, marginTop: 6, lineHeight: 14 }}>
-          vs 1971: 1 oz gold bought {data.goldOilRatio1971} barrels. Today: {data.goldPerBarrelOfOil?.toFixed(1)} barrels.
+          vs 1971: 1 oz gold bought about {goldOil.then} barrels. Today: {goldOil.today} barrels.
         </Text>
       )}
       {onExpand && (
