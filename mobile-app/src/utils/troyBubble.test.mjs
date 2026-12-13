@@ -55,7 +55,6 @@ test('a paragraph is a column, not the wrapping row that measured long text as o
   assert.equal(p.marginTop, 0);
   assert.equal(p.marginBottom, 4);
   assert.equal(TROY_MARKDOWN_STYLE.textgroup.flexShrink, 1);
-  assert.deepEqual(TROY_MARKDOWN_STYLE.image, { flex: 0, width: '100%' });
 });
 
 test("the paragraph override wins over the library's wrapping row default", async () => {
@@ -83,4 +82,14 @@ test('App.js renders every chat message through bubbleFrame and TROY_MARKDOWN_ST
   const card = app.indexOf("item.role === 'assistant' && item.preview && renderInlineCard(item.preview, openPreview)");
   assert.ok(md > 0 && card > md && card - md < 400);
   assert.doesNotMatch(app.slice(md - 2000, md), /maxWidth: '85%'/);
+});
+
+test("an image in a reply stretches without the width-only style that makes FitImage throw", () => {
+  const img = TROY_MARKDOWN_STYLE.image;
+  assert.equal(img.flex, 0);
+  assert.equal(img.alignSelf, 'stretch');
+  // react-native-fit-image throws unless width and height come together or not at all.
+  assert.equal(img.width === undefined, img.height === undefined);
+  const fit = readFileSync(new URL('../../node_modules/react-native-fit-image/dist/FitImage.js', import.meta.url), 'utf8');
+  assert.match(fit, /size props must be present/);
 });

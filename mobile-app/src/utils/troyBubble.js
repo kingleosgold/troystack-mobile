@@ -45,8 +45,10 @@ export const TROY_MARKDOWN_STYLE = Object.freeze({
   },
   textgroup: { flexShrink: 1 },
   // The library sizes an image with flex 1, which in a column would set its
-  // height to nothing, so an image keeps the paragraph's width instead.
-  image: { flex: 0, width: '100%' },
+  // height to nothing, so an image stretches to the paragraph's width instead.
+  // No width or height here: react-native-fit-image throws when a style
+  // carries one without the other, and it works out the height itself.
+  image: { flex: 0, alignSelf: 'stretch' },
   strong: { fontWeight: '700' },
   em: { fontStyle: 'italic' },
   bullet_list: { marginTop: 2, marginBottom: 2 },
