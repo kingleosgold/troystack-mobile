@@ -42,6 +42,7 @@ import { pushOffAlert, alertCreatedMessage, pushHint, alertScreenSubtitle, freeA
 import { alertSaved, alertNotSavedCopy, mergeSyncedAlerts, deletedSinceStart, deletedOnServer, loadedAlerts, withCreatedAlert, nextAlertSync, withStoredAlerts, ALERTS_OWNER_KEY, alertsOwnedElsewhere, storedAlertsFor, claimsStoredAlerts, runAlertDelete } from './src/utils/alertSave';
 import { latestWriteQueue } from './src/utils/profileWrites';
 import { plainDashes, isQuotaRefusal, troyLimitPrompt, GUEST_MESSAGE_MAX, answeredTurns, guestAskBody, readGuestAsk, guestQuota, guestQuestionsLeft, guestQuestionsLine, guestLimitPrompt, FREE_PLAN_LINE, replyTimeLabel, groupConversations, FREE_CHAT_HISTORY, chatHistoryNote } from './src/utils/troyChat';
+import { bubbleFrame, TROY_MARKDOWN_STYLE } from './src/utils/troyBubble';
 import { unlockLine, TROY_GOLD_LINE, TROY_FREE_DAILY_QUESTIONS, speakFailure, listenRefusedPrompt, listenLimitPrompt, priceHistoryPrompt, upsellPlan, upsellTrial } from './src/utils/goldOffer';
 import { pullFailedAlert, pullFailedDue, pullUnsentDue, recordSyncOutcome } from './src/utils/pullFailed';
 import { unsentCount, unsentSignOutAlert } from './src/utils/signOutUnsent';
@@ -14952,11 +14953,7 @@ function AppContent() {
                   transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }],
                 } : {};
                 return (
-                <Animated.View style={[{
-                  alignSelf: item.role === 'user' ? 'flex-end' : 'flex-start',
-                  maxWidth: '85%',
-                  marginBottom: 12,
-                }, animStyle]}>
+                <Animated.View style={[bubbleFrame(item.role), animStyle]}>
                   {item.role === 'assistant' && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
                       <Image source={TROY_AVATAR} style={{ width: 20, height: 20, borderRadius: 10 }} />
@@ -14974,15 +14971,7 @@ function AppContent() {
                     {item.role === 'user' ? (
                       <Text style={{ color: '#000', fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
                     ) : (
-                      <Markdown style={{
-                        body: { color: '#f5f5f5', fontSize: 15, lineHeight: 22 },
-                        paragraph: { marginTop: 0, marginBottom: 4 },
-                        strong: { fontWeight: '700' },
-                        em: { fontStyle: 'italic' },
-                        bullet_list: { marginTop: 2, marginBottom: 2 },
-                        ordered_list: { marginTop: 2, marginBottom: 2 },
-                        list_item: { marginTop: 1, marginBottom: 1 },
-                      }}>{plainDashes(item.content)}</Markdown>
+                      <Markdown style={TROY_MARKDOWN_STYLE}>{plainDashes(item.content)}</Markdown>
                     )}
                     {/* Inline rich content card — renders inside the bubble */}
                     {item.role === 'assistant' && item.preview && renderInlineCard(item.preview, openPreview)}
