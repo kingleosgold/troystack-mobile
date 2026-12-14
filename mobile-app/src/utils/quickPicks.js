@@ -74,3 +74,28 @@ export function formAfterMetalChange(form, fromMetal) {
   if (!quickPicksFor(fromMetal).some(pick => isQuickPickChosen(form, pick))) return form;
   return { ...form, productName: '', ozt: '' };
 }
+
+/**
+ * The coins and bars a brand new stack offers on the dashboard's Start your
+ * stack card, before the add form is even open. Each one names its metal,
+ * since the card has no metal tabs, and a tap opens the add form on that
+ * metal with the pick applied, so only the price is left. Every entry is one
+ * of the add form's own picks, so the two can't disagree on a name or weight.
+ */
+const STARTER_PICKS = [
+  { label: 'Silver Eagle', metal: 'silver', productName: 'American Silver Eagle' },
+  { label: 'Gold Eagle', metal: 'gold', productName: 'American Gold Eagle' },
+  { label: 'Silver Maple', metal: 'silver', productName: 'Canadian Silver Maple Leaf' },
+  { label: 'Gold Buffalo', metal: 'gold', productName: 'American Gold Buffalo' },
+  { label: '10 oz silver bar', metal: 'silver', productName: '10 oz Silver Bar' },
+  { label: '1 oz gold bar', metal: 'gold', productName: '1 oz Gold Bar' },
+];
+
+/** The starter picks, each with its metal and the add form pick it applies. */
+export function starterPicks() {
+  return STARTER_PICKS.map(({ label, metal, productName }) => ({
+    label,
+    metal,
+    pick: quickPicksFor(metal).find(p => p.productName === productName),
+  })).filter(s => s.pick);
+}

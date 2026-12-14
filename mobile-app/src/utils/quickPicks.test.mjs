@@ -1,7 +1,7 @@
 // Run with: node --test mobile-app/src/utils/quickPicks.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { QUICK_PICKS, quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange } from './quickPicks.js';
+import { QUICK_PICKS, quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange, starterPicks } from './quickPicks.js';
 
 const blankForm = {
   productName: '', source: '', datePurchased: '', timePurchased: '', ozt: '',
@@ -106,4 +106,29 @@ test('switching from a tab with no picks leaves the form alone', () => {
 
 test('a typed quantity of 1.5 is kept here, and the save rounds it down as it always has', () => {
   assert.equal(applyQuickPick({ ...blankForm, quantity: '1.5' }, QUICK_PICKS.silver[0]).quantity, '1.5');
+});
+
+test('every starter pick on the empty stack card is one of its metal\'s add form picks', () => {
+  const starters = starterPicks();
+  assert.equal(starters.length, 6);
+  const labels = new Set();
+  for (const s of starters) {
+    assert.ok(['silver', 'gold'].includes(s.metal), s.label);
+    assert.ok(quickPicksFor(s.metal).includes(s.pick), s.label);
+    assert.ok(!labels.has(s.label), `${s.label} twice`);
+    labels.add(s.label);
+  }
+});
+
+test('a starter pick fills a blank form with its name, weight and a quantity of 1 and nothing else', () => {
+  for (const s of starterPicks()) {
+    const form = applyQuickPick(blankForm, s.pick);
+    assert.equal(form.productName, s.pick.productName);
+    assert.equal(form.ozt, String(s.pick.ozt));
+    assert.equal(form.quantity, '1');
+    assert.equal(form.unitPrice, '');
+    assert.equal(form.datePurchased, '');
+    assert.equal(form.costBasis, '');
+    assert.ok(isQuickPickChosen(form, s.pick));
+  }
 });
