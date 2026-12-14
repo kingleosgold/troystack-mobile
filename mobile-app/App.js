@@ -51,7 +51,7 @@ import { SCAN_AI_NOTE, SCAN_SOURCE_MESSAGE, scanPickerButtons } from './src/util
 import { fitAlertButtons } from './src/utils/alertButtons';
 import { HOLDINGS_OWNER_KEY, asAddedBy, holdingMetal, mayAddEditedHolding, editMarkAhead, asRestoredBy, localHoldingsToSync, mayUploadLocalStack, pendingEdits, stackOwnerOf, syncedKeys, withEditMarks, withPendingEdits, withRetryMarks, withRowLookups, withoutGuestMark, withoutGuestMarkOn, withoutSentEditMark } from './src/utils/holdingsUpload';
 import { GUEST_MODE_KEY, SEEN_FIRST_LAUNCH_KEY, isFirstLaunch, guestModeAtLaunch, canSaveHoldings, GUEST_SAVE_NOTE, GUEST_BANNER, GUEST_CONTINUE } from './src/utils/guestMode';
-import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange } from './src/utils/quickPicks';
+import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange, starterPicks } from './src/utils/quickPicks';
 import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMovers } from './src/utils/spotNote';
 import { saveSpotReply, fetchSpotRaw, FOREGROUND_PRICE_FETCH_TIMEOUT_MS } from './src/utils/spotReply';
 import { runSpotFetch, dropStaleLive, stampLive } from './src/utils/spotFetch';
@@ -6138,7 +6138,11 @@ function AppContent() {
   }, []); // Empty dependency - set up once on mount
 
   // Free tier limit check
-  const handleAddPurchase = () => {
+  const handleAddPurchase = () => openAddForm(null);
+
+  // Opens the add form, on a starter pick's metal with the pick applied when
+  // one was tapped on the Start your stack card.
+  const openAddForm = (starter) => {
     const FREE_TIER_LIMIT = 25;
     const totalItems = silverItems.length + goldItems.length + platinumItems.length + palladiumItems.length;
 
@@ -6158,8 +6162,11 @@ function AppContent() {
     } else {
       // User can add more items
       resetForm();
-      // Ensure a valid metal is selected (not 'both') when adding new items
-      if (metalTab === 'both' || metalTab === 'all') {
+      if (starter) {
+        setMetalTab(starter.metal);
+        setForm(p => applyQuickPick(p, starter.pick));
+      } else if (metalTab === 'both' || metalTab === 'all') {
+        // Ensure a valid metal is selected (not 'both') when adding new items
         setMetalTab('silver'); // Default to silver when adding from "All" view
       }
       setShowAddModal(true);
@@ -12097,6 +12104,19 @@ function AppContent() {
                       >
                         <Text style={{ color: '#D4A843', fontWeight: '700', fontSize: scaledFonts.normal }}>Scan a receipt</Text>
                       </TouchableOpacity>
+                    </View>
+                    {/* One tap on a common coin or bar opens the add form with its name, weight and a quantity of 1, so the price is all that's left */}
+                    <Text style={{ color: colors.muted, fontSize: scaledFonts.small, marginTop: 16, marginBottom: 8 }}>Or tap one you own</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {starterPicks().map(starter => (
+                        <TouchableOpacity
+                          key={starter.label}
+                          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); openAddForm(starter); }}
+                          style={{ borderRadius: 16, paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: 'rgba(212,168,67,0.3)', backgroundColor: 'rgba(212,168,67,0.06)' }}
+                        >
+                          <Text style={{ color: '#D4A843', fontSize: scaledFonts.small, fontWeight: '500' }}>{starter.label}</Text>
+                        </TouchableOpacity>
+                      ))}
                     </View>
                   </View>
                 ) : (
