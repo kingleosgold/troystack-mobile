@@ -2876,6 +2876,8 @@ function AppContent() {
   // Checked through RevenueCat the same way the Gold screen checks it. cycle is
   // the plan it's on, 'yearly' or 'monthly'.
   const [goldTrial, setGoldTrial] = useState(null);
+  // Whether the trial lookup below has answered, either way.
+  const [goldTrialLooked, setGoldTrialLooked] = useState(false);
   // The plan the Gold screen opens on when a prompt promised that plan's free
   // trial, or null for its usual opening.
   const [paywallCycle, setPaywallCycle] = useState(null);
@@ -5660,9 +5662,10 @@ function AppContent() {
   useEffect(() => {
     if (subscriptionLoading || hasGoldAccess) return undefined;
     let cancelled = false;
+    setGoldTrialLooked(false);
     loadGoldOffering()
-      .then(({ trial }) => { if (!cancelled) setGoldTrial(trial); })
-      .catch(() => { if (!cancelled) setGoldTrial(null); });
+      .then(({ trial }) => { if (!cancelled) { setGoldTrial(trial); setGoldTrialLooked(true); } })
+      .catch(() => { if (!cancelled) { setGoldTrial(null); setGoldTrialLooked(true); } });
     return () => { cancelled = true; };
   }, [subscriptionLoading, hasGoldAccess]);
 
@@ -5924,6 +5927,7 @@ function AppContent() {
     const metal = topMetal(
       { gold: totalGoldOzt, silver: totalSilverOzt, platinum: totalPlatinumOzt, palladium: totalPalladiumOzt },
       { gold: goldSpot, silver: silverSpot, platinum: platinumSpot, palladium: palladiumSpot },
+      liveSpotMetals,
     );
     return metal ? suggestedAlert(metal, { gold: goldSpot, silver: silverSpot, platinum: platinumSpot, palladium: palladiumSpot }[metal]) : null;
   })();
@@ -5932,10 +5936,11 @@ function AppContent() {
     startedStack: stackStartedThisSession,
     platform: Platform.OS,
     alertCount: priceAlerts.length,
+    alertsKnown: alertsLoadedRef.current,
     demo: !!demoData,
     livePrices: spotPricesLive,
     suggestion: firstAlertSuggestion,
-    freeWeekPending: freeWeekOfferPending({ firstHoldingAdded, block: freeWeekOfferBlock, sheetUp: freeWeekOffer.visible }),
+    freeWeekPending: freeWeekOfferPending({ firstHoldingAdded, block: freeWeekOfferBlock, sheetUp: freeWeekOffer.visible, trialLooked: goldTrialLooked }),
   });
   // choice is 'set' or 'later'. Either way the card is done on this device.
   const closeFirstAlertOffer = (choice) => {

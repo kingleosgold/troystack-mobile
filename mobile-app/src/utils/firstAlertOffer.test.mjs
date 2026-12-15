@@ -23,6 +23,18 @@ test('topMetal picks the metal with the most value', () => {
   assert.equal(topMetal({ palladium: 2 }, SPOT), 'palladium');
 });
 
+test('topMetal counts only metals the last fetch priced', () => {
+  const live = { gold: true, silver: true, platinum: false, palladium: false };
+  // Palladium's price is a placeholder, so a palladium-only stack gets nothing
+  assert.equal(topMetal({ palladium: 2 }, SPOT, live), null);
+  assert.equal(topMetal({ palladium: 2, silver: 1 }, SPOT, live), 'silver');
+  assert.equal(topMetal({ silver: 1 }, SPOT, {}), null);
+});
+
+test('topMetal keeps the first of two metals worth the same', () => {
+  assert.equal(topMetal({ gold: 1, silver: 1 }, { gold: 100, silver: 100 }), 'gold');
+});
+
 test('topMetal is null when nothing holds value', () => {
   assert.equal(topMetal({}, SPOT), null);
   assert.equal(topMetal({ silver: 5 }, { silver: 0 }), null);
@@ -35,6 +47,15 @@ test('suggestedAlert rounds up to a round price at least 5% over spot', () => {
   assert.equal(suggestedAlert('platinum', 2100).targetPrice, '2250');
   assert.equal(suggestedAlert('palladium', 120).targetPrice, '130');
   assert.deepEqual(suggestedAlert('silver', 8.4), { metal: 'silver', direction: 'above', targetPrice: '8.90', label: '$8.90' });
+});
+
+test('the step follows the suggested price, not spot', () => {
+  // 9.6 * 1.05 = 10.08, which rounds on the 1 dollar step
+  assert.equal(suggestedAlert('silver', 9.6).targetPrice, '11');
+  // 960 * 1.05 = 1008, on the 50 dollar step
+  assert.deepEqual(suggestedAlert('gold', 960), { metal: 'gold', direction: 'above', targetPrice: '1050', label: '$1,050' });
+  // 99 * 1.05 = 103.95, on the 5 dollar step
+  assert.equal(suggestedAlert('platinum', 99).targetPrice, '105');
 });
 
 test('a spot that lands on a round price after the rise stays there', () => {
@@ -65,7 +86,7 @@ test('the free week offer counts as pending until it shows or settles', () => {
   assert.equal(freeWeekOfferPending({ firstHoldingAdded: true, block: 'plan-unknown', sheetUp: false }), true);
   assert.equal(freeWeekOfferPending({ firstHoldingAdded: true, block: 'sheet:add', sheetUp: false }), true);
   assert.equal(freeWeekOfferPending({ firstHoldingAdded: false, block: 'no-moment', sheetUp: true }), true);
-  for (const block of ['shown-before', 'gold-screen-seen', 'gold', 'no-trial', 'demo']) {
+  for (const block of ['shown-before', 'gold-screen-seen', 'gold', 'demo']) {
     assert.equal(freeWeekOfferPending({ firstHoldingAdded: true, block, sheetUp: false }), false, block);
   }
   // Once the sheet has shown and gone, the flag is cleared
@@ -78,6 +99,7 @@ function ready(overrides = {}) {
     startedStack: true,
     platform: 'ios',
     alertCount: 0,
+    alertsKnown: true,
     demo: false,
     livePrices: true,
     suggestion: suggestedAlert('silver', 77),
@@ -85,6 +107,13 @@ function ready(overrides = {}) {
     ...overrides,
   };
 }
+
+test('no trial yet holds the card until the trial lookup has answered', () => {
+  // A trial can still land and bring the sheet
+  assert.equal(freeWeekOfferPending({ firstHoldingAdded: true, block: 'no-trial', sheetUp: false, trialLooked: false }), true);
+  assert.equal(freeWeekOfferPending({ firstHoldingAdded: true, block: 'no-trial', sheetUp: false }), true);
+  assert.equal(freeWeekOfferPending({ firstHoldingAdded: true, block: 'no-trial', sheetUp: false, trialLooked: true }), false);
+});
 
 test('the card shows right after a first holding on iOS', () => {
   assert.equal(showFirstAlertOffer(ready()), true);
@@ -96,6 +125,7 @@ test('the card stays away for every reason it should', () => {
   assert.equal(showFirstAlertOffer(ready({ startedStack: false })), false);
   assert.equal(showFirstAlertOffer(ready({ platform: 'android' })), false);
   assert.equal(showFirstAlertOffer(ready({ alertCount: 1 })), false);
+  assert.equal(showFirstAlertOffer(ready({ alertsKnown: false })), false);
   assert.equal(showFirstAlertOffer(ready({ demo: true })), false);
   assert.equal(showFirstAlertOffer(ready({ livePrices: false })), false);
   assert.equal(showFirstAlertOffer(ready({ suggestion: null })), false);

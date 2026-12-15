@@ -22,29 +22,34 @@ const NAMES = { gold: 'gold', silver: 'silver', platinum: 'platinum', palladium:
 
 // The free week offer's reasons for not showing that hold for good this
 // session. Any other reason, or none, means it may still come up.
-const FREE_WEEK_SETTLED = new Set(['shown-before', 'gold-screen-seen', 'gold', 'no-trial', 'demo']);
+const FREE_WEEK_SETTLED = new Set(['shown-before', 'gold-screen-seen', 'gold', 'demo']);
 
 /**
  * Whether the free week offer may still come up for this first holding.
  * block is freeWeekOfferBlocker's answer, firstHoldingAdded is App.js's flag
  * that's cleared once the offer shows, and sheetUp says the offer is on
- * screen now.
+ * screen now. 'no-trial' holds only once trialLooked says the trial lookup
+ * has answered, since until then a trial can still land and bring the sheet.
  */
-export function freeWeekOfferPending({ firstHoldingAdded, block, sheetUp }) {
+export function freeWeekOfferPending({ firstHoldingAdded, block, sheetUp, trialLooked }) {
   if (sheetUp) return true;
   if (!firstHoldingAdded) return false;
+  if (block === 'no-trial') return !trialLooked;
   return !FREE_WEEK_SETTLED.has(block);
 }
 
 /**
  * The metal with the most value in the stack, at the given spot prices.
- * ozt and spot are { gold, silver, platinum, palladium }. Returns null when
- * nothing holds value.
+ * ozt and spot are { gold, silver, platinum, palladium }, and live, when
+ * given, says which of those prices came from the last fetch. Only live
+ * metals count. Returns null when nothing live holds value.
  */
-export function topMetal(ozt, spot) {
+export function topMetal(ozt, spot, live) {
   let best = null;
   let bestValue = 0;
   for (const metal of METALS) {
+    // A metal the last fetch left out has a placeholder or old price
+    if (live && !live[metal]) continue;
     const value = (Number(ozt?.[metal]) || 0) * (Number(spot?.[metal]) || 0);
     if (value > bestValue) {
       best = metal;
@@ -72,10 +77,10 @@ function stepFor(price) {
 export function suggestedAlert(metal, spot) {
   const price = Number(spot);
   if (!METALS.includes(metal) || !Number.isFinite(price) || price <= 0) return null;
-  const step = stepFor(price);
   // Rounded in cents first, so float noise in price * 1.05 can't push a
   // price that's already round up a whole step.
   const floor = Math.round(price * (1 + FIRST_ALERT_RISE) * 100) / 100;
+  const step = stepFor(floor);
   const target = Math.round(Math.ceil(floor / step - 1e-9) * step * 100) / 100;
   const whole = step >= 1;
   return {
@@ -99,6 +104,7 @@ function withCommas(n, digits) {
  *   platform          'ios' or 'android'. Alert notifications can't reach
  *                     Android phones yet, so it offers nothing there.
  *   alertCount        price alerts the account has now
+ *   alertsKnown       the stored alerts have loaded, so alertCount is whole
  *   demo              screenshot mode
  *   livePrices        spot prices came from the API this session
  *   suggestion        suggestedAlert's answer, or null
@@ -108,7 +114,7 @@ export function showFirstAlertOffer(s = {}) {
   if (s.done !== false) return false;
   if (!s.startedStack) return false;
   if (s.platform !== 'ios') return false;
-  if (s.alertCount > 0) return false;
+  if (!s.alertsKnown || s.alertCount > 0) return false;
   if (s.demo) return false;
   if (!s.livePrices) return false;
   if (!s.suggestion) return false;
