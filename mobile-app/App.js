@@ -59,6 +59,7 @@ import { todaysUnitValue, offersTodaysValue, applyTodaysValue, formAfterTodaysVa
 import { spotForSave, premiumForSave, formWithTypedPremium, openedPremium, formAfterPriceChange } from './src/utils/spotSave';
 import { createLatestOnly } from './src/utils/latestOnly';
 import { clearDataPrompt, clearDataDone } from './src/utils/clearData';
+import { FIRST_ALERT_OFFER_KEY, freeWeekOfferPending, topMetal, suggestedAlert, showFirstAlertOffer, firstAlertOfferCopy } from './src/utils/firstAlertOffer';
 import { FREE_WEEK_OFFER_KEY, FREE_WEEK_OFFER_DELAY_MS, FREE_WEEK_OFFER_TROY_DELAY_MS, isFirstHolding, freeWeekOfferMoment, freeWeekOfferBlocker, freeWeekOfferCopy, watchAlerts } from './src/utils/freeWeekOffer';
 import { logLifecycleEvent, getLifecycleLog, clearLifecycleLog } from './src/utils/lifecycleLogger';
 import { checkMinVersion } from './src/utils/minVersion';
@@ -5751,6 +5752,12 @@ function AppContent() {
   // Set by an add that made the stack's first holding. Holdings that arrive
   // by sync, restore or a launch never set it.
   const [firstHoldingAdded, setFirstHoldingAdded] = useState(false);
+  // Also set by that add, but kept for the session after the free week offer
+  // shows, for the first price alert card (src/utils/firstAlertOffer.js).
+  const [stackStartedThisSession, setStackStartedThisSession] = useState(false);
+  // Whether this device has had the first price alert card: null until the
+  // flag is read, and true if reading it fails, so it can't come back.
+  const [firstAlertOfferDone, setFirstAlertOfferDone] = useState(null);
   // Set when Troy answers a question sent this session. Conversations loaded
   // from the server never set it.
   const [troyAnswered, setTroyAnswered] = useState(false);
@@ -5769,6 +5776,9 @@ function AppContent() {
     AsyncStorage.getItem(FREE_WEEK_OFFER_KEY)
       .then((value) => { if (!cancelled) setFreeWeekOfferShown(value != null); })
       .catch(() => { if (!cancelled) setFreeWeekOfferShown(true); });
+    AsyncStorage.getItem(FIRST_ALERT_OFFER_KEY)
+      .then((value) => { if (!cancelled) setFirstAlertOfferDone(value != null); })
+      .catch(() => { if (!cancelled) setFirstAlertOfferDone(true); });
     return () => { cancelled = true; };
   }, []);
 
@@ -5831,6 +5841,7 @@ function AppContent() {
   // switches accounts it mustn't come back on the next account, which may pay.
   useEffect(() => {
     setFirstHoldingAdded(false);
+    setStackStartedThisSession(false);
     setTroyAnswered(false);
     freeWeekGoldRef.current = null;
     setFreeWeekOffer((offer) => (offer.visible ? { ...offer, visible: false } : offer));
@@ -5855,6 +5866,7 @@ function AppContent() {
   const noteHoldingsAdded = (holdingsBefore, added) => {
     if (isFirstHolding({ holdingsBefore, added, signedIn: !!supabaseUser, cloudStackRead: hasSyncedOnce })) {
       setFirstHoldingAdded(true);
+      setStackStartedThisSession(true);
     }
   };
 
@@ -5903,6 +5915,38 @@ function AppContent() {
     alertOpen,
     appActive,
   });
+
+  // FIRST PRICE ALERT OFFER
+  // A card on the dashboard, once per device, after someone starts their
+  // stack: one alert on the metal they hold most of, at a round price a
+  // little over spot. It waits while the free week offer may still come up.
+  const firstAlertSuggestion = (() => {
+    const metal = topMetal(
+      { gold: totalGoldOzt, silver: totalSilverOzt, platinum: totalPlatinumOzt, palladium: totalPalladiumOzt },
+      { gold: goldSpot, silver: silverSpot, platinum: platinumSpot, palladium: palladiumSpot },
+    );
+    return metal ? suggestedAlert(metal, { gold: goldSpot, silver: silverSpot, platinum: platinumSpot, palladium: palladiumSpot }[metal]) : null;
+  })();
+  const firstAlertOfferShows = showFirstAlertOffer({
+    done: firstAlertOfferDone,
+    startedStack: stackStartedThisSession,
+    platform: Platform.OS,
+    alertCount: priceAlerts.length,
+    demo: !!demoData,
+    livePrices: spotPricesLive,
+    suggestion: firstAlertSuggestion,
+    freeWeekPending: freeWeekOfferPending({ firstHoldingAdded, block: freeWeekOfferBlock, sheetUp: freeWeekOffer.visible }),
+  });
+  // choice is 'set' or 'later'. Either way the card is done on this device.
+  const closeFirstAlertOffer = (choice) => {
+    if (!firstAlertOfferShows) return;
+    setFirstAlertOfferDone(true);
+    AsyncStorage.setItem(FIRST_ALERT_OFFER_KEY, new Date().toISOString()).catch(() => {});
+    logLifecycleEvent(`first_alert_offer:${choice}`, { metal: firstAlertSuggestion?.metal || null });
+    if (choice !== 'set') return;
+    setNewAlert({ metal: firstAlertSuggestion.metal, targetPrice: firstAlertSuggestion.targetPrice, direction: firstAlertSuggestion.direction });
+    setShowAddAlertModal(true);
+  };
 
   // Shows the sheet once the dashboard, or Troy's answer, has been on screen
   // for a moment, as long as nothing above changes first. It's marked shown
@@ -12326,6 +12370,36 @@ function AppContent() {
                   </TouchableOpacity>
                 )}
               </View>
+
+              {/* One price alert, offered once after a first holding, filled in so Create Alert is all that's left */}
+              {firstAlertOfferShows && !isEmptyStack && (() => {
+                const copy = firstAlertOfferCopy(firstAlertSuggestion);
+                return (
+                  <View style={{ backgroundColor: todayCardBg, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(212,168,67,0.3)', padding: 16, marginBottom: 16 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                      <BellIcon size={18} color={colors.gold} />
+                      <Text style={{ color: colors.text, fontSize: scaledFonts.medium, fontWeight: '700', flex: 1 }}>{copy.title}</Text>
+                    </View>
+                    <Text style={{ color: colors.muted, fontSize: scaledFonts.small, lineHeight: scaledFonts.small * 1.45, marginBottom: 12 }}>{copy.body}</Text>
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <TouchableOpacity
+                        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); closeFirstAlertOffer('set'); }}
+                        style={{ flex: 1, backgroundColor: '#D4A843', borderRadius: 12, paddingVertical: 10, alignItems: 'center' }}
+                        accessibilityRole="button"
+                      >
+                        <Text style={{ color: '#000', fontWeight: '700', fontSize: scaledFonts.normal }}>{copy.set}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => closeFirstAlertOffer('later')}
+                        style={{ flex: 1, borderWidth: 1, borderColor: 'rgba(212,168,67,0.5)', borderRadius: 12, paddingVertical: 10, alignItems: 'center' }}
+                        accessibilityRole="button"
+                      >
+                        <Text style={{ color: '#D4A843', fontWeight: '700', fontSize: scaledFonts.normal }}>{copy.later}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })()}
 
               {/* ===== SECTION 2: LIVE SPOT (2x2 Grid) ===== */}
               <View onLayout={(e) => { sectionOffsets.current['metalMovers'] = e.nativeEvent.layout.y; }} style={{ marginBottom: 16 }}>
