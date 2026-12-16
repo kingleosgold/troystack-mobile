@@ -63,6 +63,7 @@ import { FIRST_ALERT_OFFER_KEY, freeWeekOfferPending, topMetal, suggestedAlert, 
 import { FREE_WEEK_OFFER_KEY, FREE_WEEK_OFFER_DELAY_MS, FREE_WEEK_OFFER_TROY_DELAY_MS, isFirstHolding, freeWeekOfferMoment, freeWeekOfferBlocker, freeWeekOfferCopy, watchAlerts } from './src/utils/freeWeekOffer';
 import { logLifecycleEvent, getLifecycleLog, clearLifecycleLog } from './src/utils/lifecycleLogger';
 import { checkMinVersion } from './src/utils/minVersion';
+import { UPDATE_NUDGE_KEY, fetchStoreVersion, showUpdateNudge, updateNudgeCopy } from './src/utils/updateNudge';
 import { syncRetryDelay, syncRetryDue } from './src/utils/syncRetry';
 import { shouldSnapshot, snapshotDateKey, snapshotDateKeys, createSnapshotSaveLatch } from './src/utils/snapshotGate';
 import { editOutlivesSwaps, holdingInStack } from './src/utils/editAcrossSync';
@@ -5761,6 +5762,12 @@ function AppContent() {
   // Whether this device has had the first price alert card: null until the
   // flag is read, and true if reading it fails, so it can't come back.
   const [firstAlertOfferDone, setFirstAlertOfferDone] = useState(null);
+  // The update nudge (src/utils/updateNudge.js): the App Store's version
+  // when it answered, the store version Not now was tapped for ('' when
+  // never, null until read) and whether Update was tapped this session.
+  const [storeVersion, setStoreVersion] = useState(null);
+  const [updateNudgeDismissed, setUpdateNudgeDismissed] = useState(null);
+  const [updateNudgeHidden, setUpdateNudgeHidden] = useState(false);
   // Set when Troy answers a question sent this session. Conversations loaded
   // from the server never set it.
   const [troyAnswered, setTroyAnswered] = useState(false);
@@ -5782,6 +5789,14 @@ function AppContent() {
     AsyncStorage.getItem(FIRST_ALERT_OFFER_KEY)
       .then((value) => { if (!cancelled) setFirstAlertOfferDone(value != null); })
       .catch(() => { if (!cancelled) setFirstAlertOfferDone(true); });
+    AsyncStorage.getItem(UPDATE_NUDGE_KEY)
+      .then((value) => { if (!cancelled) setUpdateNudgeDismissed(value || ''); })
+      .catch(() => {});
+    // Only the App Store is looked up, and a failed lookup just leaves the card off
+    if (Platform.OS === 'ios') {
+      fetchStoreVersion({ fetchFn: fetch, bundleId: Constants.expoConfig?.ios?.bundleIdentifier || 'com.stacktrackerpro.app' })
+        .then((found) => { if (!cancelled && found) setStoreVersion(found); });
+    }
     return () => { cancelled = true; };
   }, []);
 
@@ -5951,6 +5966,34 @@ function AppContent() {
     if (choice !== 'set') return;
     setNewAlert({ metal: firstAlertSuggestion.metal, targetPrice: firstAlertSuggestion.targetPrice, direction: firstAlertSuggestion.direction });
     setShowAddAlertModal(true);
+  };
+
+  // UPDATE NUDGE
+  // A card on the dashboard when the App Store has a newer TroyStack. Not now
+  // hides it until a newer version still, and Update hides it this session.
+  const updateNudgeShows = showUpdateNudge({
+    platform: Platform.OS,
+    appVersion,
+    osVersion: Platform.Version,
+    store: storeVersion,
+    dismissedVersion: updateNudgeDismissed,
+    hiddenThisSession: updateNudgeHidden,
+    forceUpdate: !!forceUpdate,
+    demo: !!demoData,
+    startedStack: stackStartedThisSession,
+    otherCard: firstAlertOfferShows,
+  });
+  // choice is 'update' or 'later'
+  const closeUpdateNudge = (choice) => {
+    if (!updateNudgeShows) return;
+    logLifecycleEvent(`update_nudge:${choice}`, { from: appVersion, to: storeVersion.version });
+    if (choice === 'update') {
+      setUpdateNudgeHidden(true);
+      Linking.openURL(storeVersion.storeUrl).catch(() => {});
+      return;
+    }
+    setUpdateNudgeDismissed(storeVersion.version);
+    AsyncStorage.setItem(UPDATE_NUDGE_KEY, storeVersion.version).catch(() => {});
   };
 
   // Shows the sheet once the dashboard, or Troy's answer, has been on screen
@@ -12396,6 +12439,33 @@ function AppContent() {
                       </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => closeFirstAlertOffer('later')}
+                        style={{ flex: 1, borderWidth: 1, borderColor: 'rgba(212,168,67,0.5)', borderRadius: 12, paddingVertical: 10, alignItems: 'center' }}
+                        accessibilityRole="button"
+                      >
+                        <Text style={{ color: '#D4A843', fontWeight: '700', fontSize: scaledFonts.normal }}>{copy.later}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })()}
+
+              {/* A newer TroyStack is in the App Store. One card, never a sheet */}
+              {updateNudgeShows && !isEmptyStack && (() => {
+                const copy = updateNudgeCopy(storeVersion);
+                return (
+                  <View style={{ backgroundColor: todayCardBg, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(212,168,67,0.3)', padding: 16, marginBottom: 16 }}>
+                    <Text style={{ color: colors.text, fontSize: scaledFonts.medium, fontWeight: '700', marginBottom: 6 }}>{copy.title}</Text>
+                    <Text style={{ color: colors.muted, fontSize: scaledFonts.small, lineHeight: scaledFonts.small * 1.45, marginBottom: 12 }}>{copy.body}</Text>
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <TouchableOpacity
+                        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); closeUpdateNudge('update'); }}
+                        style={{ flex: 1, backgroundColor: '#D4A843', borderRadius: 12, paddingVertical: 10, alignItems: 'center' }}
+                        accessibilityRole="button"
+                      >
+                        <Text style={{ color: '#000', fontWeight: '700', fontSize: scaledFonts.normal }}>{copy.update}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => closeUpdateNudge('later')}
                         style={{ flex: 1, borderWidth: 1, borderColor: 'rgba(212,168,67,0.5)', borderRadius: 12, paddingVertical: 10, alignItems: 'center' }}
                         accessibilityRole="button"
                       >
