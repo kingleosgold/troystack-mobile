@@ -90,6 +90,8 @@ export function showUpdateNudge(s = {}) {
   if (s.platform !== 'ios') return false;
   if (!s.store?.version || !s.store?.storeUrl) return false;
   if (!s.appVersion || !VERSION.test(String(s.appVersion))) return false;
+  // App.js falls back to 0.0.0 when it can't read its own version
+  if (String(s.appVersion) === '0.0.0') return false;
   if (!isVersionBelow(s.appVersion, s.store.version)) return false;
   if (s.dismissedVersion == null) return false;
   if (s.dismissedVersion && VERSION.test(s.dismissedVersion) && !isVersionBelow(s.dismissedVersion, s.store.version)) return false;

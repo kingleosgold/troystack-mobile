@@ -12450,7 +12450,7 @@ function AppContent() {
               })()}
 
               {/* A newer TroyStack is in the App Store. One card, never a sheet */}
-              {updateNudgeShows && (() => {
+              {updateNudgeShows && !isEmptyStack && (() => {
                 const copy = updateNudgeCopy(storeVersion);
                 return (
                   <View style={{ backgroundColor: todayCardBg, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(212,168,67,0.3)', padding: 16, marginBottom: 16 }}>

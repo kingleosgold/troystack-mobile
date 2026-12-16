@@ -76,6 +76,7 @@ test('a current or newer app shows nothing', () => {
   assert.equal(showUpdateNudge({ ...base, appVersion: '3.1.0' }), false);
   assert.equal(showUpdateNudge({ ...base, appVersion: '' }), false);
   assert.equal(showUpdateNudge({ ...base, appVersion: '0.0.0-dev' }), false);
+  assert.equal(showUpdateNudge({ ...base, appVersion: '0.0.0' }), false);
 });
 
 test('Android and a failed lookup show nothing', () => {
