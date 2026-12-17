@@ -40,18 +40,19 @@ export function resetDayLabel(resetsAt) {
 }
 
 /**
- * The Alert for a free account whose receipt scans for the month are used.
+ * The Alert for a free account whose scans for the month are used. Receipt
+ * scans and spreadsheet imports draw on the same count, so it names neither.
  * limit and resetsAt come from the API's scan usage (GET /v1/scan-status),
  * trial is upsellTrial's answer.
  */
 export function scanLimitPrompt({ limit, resetsAt, trial } = {}) {
   const n = Number(limit) || 0;
-  const used = n ? `That's this month's ${n} free receipt scans.` : "That's this month's free receipt scans.";
+  const used = n ? `That's this month's ${n} free scans.` : "That's this month's free scans.";
   const day = resetDayLabel(resetsAt);
   const back = day ? ` They come back ${day}.` : '';
   const gold = trial
-    ? ` Gold scans every receipt, and you can try it free for ${trialLabel(trial)}.`
-    : ' Gold scans every receipt.';
+    ? ` Gold has no scan limit, and you can try it free for ${trialLabel(trial)}.`
+    : ' Gold has no scan limit.';
   return {
     title: 'Scans used for the month',
     message: `${used}${back}${gold}`,

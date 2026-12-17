@@ -28,13 +28,13 @@ test('a used scan month names the count, the day they come back and the trial', 
   const resetsAt = new Date(2027, 0, 4, 12).toISOString();
   const p = scanLimitPrompt({ limit: 5, resetsAt, trial: { count: 1, unit: 'month', cycle: 'monthly' } });
   assert.equal(p.title, 'Scans used for the month');
-  assert.equal(p.message, "That's this month's 5 free receipt scans. They come back January 4. Gold scans every receipt, and you can try it free for 1 month.");
+  assert.equal(p.message, "That's this month's 5 free scans. They come back January 4. Gold has no scan limit, and you can try it free for 1 month.");
   assert.equal(p.action, 'Try Gold free');
 });
 
 test('a scan month with no reset time or count still reads whole', () => {
   const p = scanLimitPrompt({ limit: 0, resetsAt: null, trial: null });
-  assert.equal(p.message, "That's this month's free receipt scans. Gold scans every receipt.");
+  assert.equal(p.message, "That's this month's free scans. Gold has no scan limit.");
   assert.equal(p.action, 'See Gold');
 });
 
