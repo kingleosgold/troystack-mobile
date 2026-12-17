@@ -45,6 +45,7 @@ import { plainDashes, isQuotaRefusal, troyLimitPrompt, GUEST_MESSAGE_MAX, answer
 import { bubbleFrame, TROY_MARKDOWN_STYLE } from './src/utils/troyBubble';
 import { ppSections, pp1971, ppCardRows, ppHasAny, PP_1971_NOTE, PP_1971_SOURCE } from './src/utils/purchasingPower';
 import { unlockLine, TROY_GOLD_LINE, TROY_FREE_DAILY_QUESTIONS, speakFailure, listenRefusedPrompt, listenLimitPrompt, priceHistoryPrompt, upsellPlan, upsellTrial } from './src/utils/goldOffer';
+import { FREE_HOLDINGS_LIMIT, holdingsLimitPrompt, scanLimitPrompt } from './src/utils/limitPrompt';
 import { pullFailedAlert, pullFailedDue, pullUnsentDue, recordSyncOutcome } from './src/utils/pullFailed';
 import { unsentCount, unsentSignOutAlert } from './src/utils/signOutUnsent';
 import { SCAN_AI_NOTE, SCAN_SOURCE_MESSAGE, scanPickerButtons } from './src/utils/scanNotice';
@@ -6235,22 +6236,17 @@ function AppContent() {
   // Opens the add form, on a starter pick's metal with the pick applied when
   // one was tapped on the Start your stack card.
   const openAddForm = (starter) => {
-    const FREE_TIER_LIMIT = 25;
     const totalItems = silverItems.length + goldItems.length + platinumItems.length + palladiumItems.length;
 
-    if (!hasGoldAccess && totalItems >= FREE_TIER_LIMIT) {
-      // User has reached free tier limit, show paywall
-      // Haptic feedback on hitting limit
+    if (!hasGoldAccess && totalItems >= FREE_HOLDINGS_LIMIT) {
+      // The free stack is full. The prompt names Gold's free trial only when
+      // this account can get one, and opens the Gold screen on its plan.
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-
-      Alert.alert(
-        'Upgrade for More Items',
-        `You've reached the free tier limit of ${FREE_TIER_LIMIT} items. Upgrade for unlimited items!`,
-        [
-          { text: 'Maybe Later', style: 'cancel' },
-          { text: 'Upgrade Now', onPress: () => setShowPaywallModal(true) }
-        ]
-      );
+      const prompt = holdingsLimitPrompt({ limit: FREE_HOLDINGS_LIMIT, trial: trialForPrompts });
+      Alert.alert(prompt.title, prompt.message, [
+        { text: 'Not now', style: 'cancel' },
+        { text: prompt.action, onPress: () => openGoldScreen(trialForPrompts?.cycle) },
+      ]);
     } else {
       // User can add more items
       resetForm();
@@ -7537,21 +7533,13 @@ function AppContent() {
 
     if (scanUsage.scansUsed >= scanUsage.scansLimit) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-
-      // Format reset date
-      let resetDateStr = '';
-      if (scanUsage.resetsAt) {
-        resetDateStr = new Date(scanUsage.resetsAt).toLocaleDateString();
-      }
-
-      Alert.alert(
-        'Scan Limit Reached',
-        `You've used all ${scanUsage.scansLimit} scans this month.${resetDateStr ? ` Resets on ${resetDateStr}.` : ''}\n\nUpgrade to Gold for unlimited scans!`,
-        [
-          { text: 'Maybe Later', style: 'cancel' },
-          { text: 'Upgrade', onPress: () => setShowPaywallModal(true) }
-        ]
-      );
+      // Said the way Troy's daily limit is, free trial named only when this
+      // account can get one, and the Gold screen opens on its plan.
+      const prompt = scanLimitPrompt({ limit: scanUsage.scansLimit, resetsAt: scanUsage.resetsAt, trial: trialForPrompts });
+      Alert.alert(prompt.title, prompt.message, [
+        { text: 'Not now', style: 'cancel' },
+        { text: prompt.action, onPress: () => openGoldScreen(trialForPrompts?.cycle) },
+      ]);
       return false;
     }
     return true;
