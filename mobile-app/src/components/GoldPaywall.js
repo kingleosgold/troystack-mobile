@@ -278,14 +278,8 @@ const GoldPaywall = ({ visible, onClose, onPurchaseSuccess, onRestored, userTier
             </TouchableOpacity>
           </View>
 
-          {/* Billing Toggle */}
+          {/* Billing Toggle, Yearly first since the screen opens on it */}
           <View style={styles.billingToggle}>
-            <TouchableOpacity
-              style={[styles.toggleOption, billingCycle === 'monthly' && styles.toggleActive]}
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setBillingCycle('monthly'); }}
-            >
-              <Text style={[styles.toggleText, billingCycle === 'monthly' && styles.toggleTextActive]}>Monthly</Text>
-            </TouchableOpacity>
             <TouchableOpacity
               style={[styles.toggleOption, billingCycle === 'yearly' && styles.toggleActive]}
               onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setBillingCycle('yearly'); }}
@@ -294,6 +288,12 @@ const GoldPaywall = ({ visible, onClose, onPurchaseSuccess, onRestored, userTier
               <View style={styles.saveBadge}>
                 <Text style={styles.saveBadgeText}>SAVE 33%</Text>
               </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.toggleOption, billingCycle === 'monthly' && styles.toggleActive]}
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setBillingCycle('monthly'); }}
+            >
+              <Text style={[styles.toggleText, billingCycle === 'monthly' && styles.toggleTextActive]}>Monthly</Text>
             </TouchableOpacity>
           </View>
 
