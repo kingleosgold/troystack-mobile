@@ -5741,6 +5741,11 @@ function AppContent() {
   });
   const trialForPrompts = upsellTrial(planForPrompts, goldTrial);
 
+  // Every Gold tap opens the Gold screen on the plan whose free trial this
+  // account can get, so a promised trial is the first button seen. With no
+  // trial to offer it opens on Yearly, as before.
+  const openGold = () => openGoldScreen(trialForPrompts?.cycle);
+
   // ============================================
   // FREE WEEK OFFER
   // Once per device, right after someone adds their first holding (by hand,
@@ -11218,7 +11223,7 @@ function AppContent() {
   // PDF Stack Ledger Export — Gold/Lifetime only
   const requestLedgerExport = () => {
     if (!hasGoldAccess) {
-      setShowPaywallModal(true);
+      openGold();
       return;
     }
     const total = silverItems.length + goldItems.length + platinumItems.length + palladiumItems.length;
@@ -11643,7 +11648,7 @@ function AppContent() {
                   <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
                     <Text style={{ color: '#71717a', fontSize: 13, lineHeight: 18 }}>{chatHistoryNote(troyConversations.length)}</Text>
                     <TouchableOpacity
-                      onPress={() => { drawerProps.navigation.closeDrawer(); setShowPaywallModal(true); }}
+                      onPress={() => { drawerProps.navigation.closeDrawer(); openGold(); }}
                       style={{ marginTop: 8, backgroundColor: '#C9A84C', borderRadius: 8, paddingVertical: 10, alignItems: 'center' }}
                     >
                       <Text style={{ color: '#000', fontWeight: '700', fontSize: 14 }}>See Gold</Text>
@@ -11706,7 +11711,7 @@ function AppContent() {
               </Text>
             </View>
             {!hasGoldAccess && (
-              <TouchableOpacity onPress={() => { drawerProps.navigation.closeDrawer(); setShowPaywallModal(true); }}>
+              <TouchableOpacity onPress={() => { drawerProps.navigation.closeDrawer(); openGold(); }}>
                 <Text style={{ color: '#C9A84C', fontSize: 13, fontWeight: '600' }}>Upgrade</Text>
               </TouchableOpacity>
             )}
@@ -11917,7 +11922,7 @@ function AppContent() {
                   </View>
                   {/* A free account sees its plan as troystack.ai shows it, and a tap opens Gold. */}
                   {voiceState === 'idle' && supabaseUser && planForPrompts === 'free' ? (
-                    <TouchableOpacity onPress={() => setShowPaywallModal(true)} activeOpacity={0.7} accessibilityRole="button">
+                    <TouchableOpacity onPress={() => openGold()} activeOpacity={0.7} accessibilityRole="button">
                       <Text style={{ color: '#D4A843', fontSize: 12, fontWeight: '600' }}>{FREE_PLAN_LINE}</Text>
                     </TouchableOpacity>
                   ) : (
@@ -12375,7 +12380,7 @@ function AppContent() {
                       <View style={{ flex: 1, backgroundColor: todayCardBg, opacity: 0.7 }} />
                       <View style={{ flex: 1, backgroundColor: todayCardBg, opacity: 0.95 }} />
                     </View>
-                    <TouchableOpacity onPress={() => setShowPaywallModal(true)} style={{ marginTop: 4 }}>
+                    <TouchableOpacity onPress={() => openGold()} style={{ marginTop: 4 }}>
                       <Text style={{ color: '#D4A843', fontSize: scaledFonts.small, fontWeight: '600' }}>Unlock your daily brief with Gold →</Text>
                     </TouchableOpacity>
                   </View>
@@ -12391,7 +12396,7 @@ function AppContent() {
                       padding: 16,
                       marginBottom: 16,
                     }}
-                    onPress={() => setShowPaywallModal(true)}
+                    onPress={() => openGold()}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                       <Image source={TROY_AVATAR} style={{ width: 20, height: 20, borderRadius: 10 }} />
@@ -12879,7 +12884,7 @@ function AppContent() {
                               </View>
                             ) : (
                               <TouchableOpacity
-                                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowPaywallModal(true); }}
+                                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); openGold(); }}
                                 style={{ margin: 12, height: 200, borderWidth: 1.5, borderColor: 'rgba(212, 168, 67, 0.3)', borderStyle: 'dashed', borderRadius: 12, justifyContent: 'center', alignItems: 'center', backgroundColor: isDarkMode ? 'rgba(212, 168, 67, 0.03)' : 'rgba(212, 168, 67, 0.05)' }}
                               >
                                 <Text style={{ fontSize: scaledFonts.tiny, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.8, color: colors.muted, marginBottom: 12 }}>30-day inventory trend</Text>
@@ -12914,11 +12919,11 @@ function AppContent() {
                     {!effHasGoldAccess && (
                       <>
                         <TouchableOpacity
-                          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowPaywallModal(true); }}
+                          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); openGold(); }}
                           style={{ marginTop: 10, borderWidth: 1, borderColor: 'rgba(212, 168, 67, 0.3)', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 16, alignItems: 'center' }}
                         >
-                          <Text style={{ color: colors.gold, fontSize: scaledFonts.small, fontWeight: '600' }}>Unlock with Gold</Text>
-                          <Text style={{ color: colors.muted, fontSize: scaledFonts.tiny, marginTop: 2 }}>$4.99/mo · Cancel anytime</Text>
+                          <Text style={{ color: colors.gold, fontSize: scaledFonts.small, fontWeight: '600' }}>{unlockLine('vault data', trialForPrompts)}</Text>
+                          <Text style={{ color: colors.muted, fontSize: scaledFonts.tiny, marginTop: 2 }}>Plans from $4.99/mo · Cancel anytime</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={handleRestore} style={{ marginTop: 6, alignItems: 'center' }}>
                           <Text style={{ color: colors.muted, fontSize: scaledFonts.tiny, textDecorationLine: 'underline' }}>Restore Purchases</Text>
@@ -13620,7 +13625,7 @@ function AppContent() {
                     <View style={{ flex: 1, backgroundColor: colors.cardBg, opacity: 0.7 }} />
                     <View style={{ flex: 1, backgroundColor: colors.cardBg, opacity: 0.95 }} />
                   </View>
-                  <TouchableOpacity onPress={() => setShowPaywallModal(true)} style={{ marginTop: 4 }}>
+                  <TouchableOpacity onPress={() => openGold()} style={{ marginTop: 4 }}>
                     <Text style={{ color: '#D4A843', fontSize: scaledFonts.small, fontWeight: '600' }}>Unlock full portfolio intelligence with Gold →</Text>
                   </TouchableOpacity>
                 </View>
@@ -13636,7 +13641,7 @@ function AppContent() {
                     padding: 16,
                     marginBottom: 12,
                   }}
-                  onPress={() => setShowPaywallModal(true)}
+                  onPress={() => openGold()}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                     <Image source={TROY_AVATAR} style={{ width: 20, height: 20, borderRadius: 10 }} />
@@ -13847,7 +13852,7 @@ function AppContent() {
                       />
                     ) : (
                       <TouchableOpacity
-                        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowPaywallModal(true); }}
+                        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); openGold(); }}
                         style={{ height: 180, borderWidth: 1.5, borderColor: 'rgba(212, 168, 67, 0.3)', borderStyle: 'dashed', borderRadius: 12, justifyContent: 'center', alignItems: 'center', backgroundColor: isDarkMode ? 'rgba(212, 168, 67, 0.03)' : 'rgba(212, 168, 67, 0.05)' }}
                       >
                         <Text style={{ fontSize: 28, marginBottom: 8 }}>{'\uD83D\uDD12'}</Text>
@@ -14505,7 +14510,7 @@ function AppContent() {
                     }}
                     onPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      hasPaidAccess ? setShowBenefitsScreen(true) : setShowPaywallModal(true);
+                      hasPaidAccess ? setShowBenefitsScreen(true) : openGold();
                     }}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -16125,7 +16130,7 @@ function AppContent() {
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                   setShowBenefitsScreen(false);
-                  setTimeout(() => setShowPaywallModal(true), 300);
+                  setTimeout(() => openGold(), 300);
                 }}
               >
                 <Text style={{ color: '#000', fontWeight: '700', fontSize: scaledFonts.medium }}>Choose a Plan</Text>
