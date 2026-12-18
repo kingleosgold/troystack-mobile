@@ -10,7 +10,8 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
 
 test('only openGoldScreen sets the Gold screen visible', () => {
-  const opens = app.split('\n').map((line, i) => [i + 1, line]).filter(([, line]) => line.includes('setShowPaywallModal(true)'));
+  // Any call that doesn't close the screen counts as an open.
+  const opens = app.split('\n').map((line, i) => [i + 1, line]).filter(([, line]) => /setShowPaywallModal\(\s*(?!false\s*\))/.test(line));
   assert.equal(opens.length, 1, opens.map(([n, l]) => `${n}: ${l.trim()}`).join('\n'));
   const start = app.indexOf('const openGoldScreen = (cycle) => {');
   assert.ok(start > 0);
