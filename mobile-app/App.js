@@ -54,6 +54,7 @@ import { HOLDINGS_OWNER_KEY, asAddedBy, holdingMetal, mayAddEditedHolding, editM
 import { GUEST_MODE_KEY, SEEN_FIRST_LAUNCH_KEY, isFirstLaunch, guestModeAtLaunch, canSaveHoldings, GUEST_SAVE_NOTE, GUEST_BANNER, GUEST_CONTINUE } from './src/utils/guestMode';
 import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange, starterPicks } from './src/utils/quickPicks';
 import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMovers } from './src/utils/spotNote';
+import { marketLine, marketStatus } from './src/utils/marketHours';
 import { REPORT_FOOTER, mergeKnownSpots, pdfSafe, plColor, reportMoney, reportPct, reportPriceLines, reportReady, reportRows, reportWaiting, savedSpotsKnown } from './src/utils/stackReport';
 import { saveSpotReply, fetchSpotRaw, FOREGROUND_PRICE_FETCH_TIMEOUT_MS } from './src/utils/spotReply';
 import { runSpotFetch, dropStaleLive, stampLive } from './src/utils/spotFetch';
@@ -1761,29 +1762,7 @@ const ModalWrapper = ({ visible, onClose, title, children, colors, isDarkMode })
  * Markets closed: Friday 5pm ET → Sunday 6pm ET
  */
 function isMarketClosedClientSide() {
-  try {
-    const now = new Date();
-    const fmt = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York',
-      hour12: false,
-      weekday: 'short',
-      hour: 'numeric',
-      minute: 'numeric',
-    });
-    const parts = {};
-    for (const p of fmt.formatToParts(now)) {
-      parts[p.type] = p.value;
-    }
-    const dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-    const day = dayMap[parts.weekday];
-    const hour = parseInt(parts.hour, 10);
-
-    const closed = (day === 6) || (day === 0 && hour < 18) || (day === 5 && hour >= 17);
-    if (__DEV__) console.log(`🕐 Client market check: ET ${parts.weekday} ${hour}:${String(parseInt(parts.minute, 10)).padStart(2, '0')} → ${closed ? 'CLOSED' : 'OPEN'}`);
-    return closed;
-  } catch (e) {
-    return false;
-  }
+  return !marketStatus(new Date()).open;
 }
 
 // Swipeable alert row using react-native-gesture-handler's Swipeable
@@ -12469,7 +12448,13 @@ function AppContent() {
 
               {/* ===== SECTION 2: LIVE SPOT (2x2 Grid) ===== */}
               <View onLayout={(e) => { sectionOffsets.current['metalMovers'] = e.nativeEvent.layout.y; }} style={{ marginBottom: 16 }}>
-                <Text style={{ color: colors.muted, fontSize: scaledFonts.tiny, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: effSpotNote ? 2 : 10, marginLeft: 4 }}>{spotHeader(effSpotLive)}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: effSpotNote ? 2 : 10, marginHorizontal: 4 }}>
+                  <Text style={{ color: colors.muted, fontSize: scaledFonts.tiny, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' }}>{spotHeader(effSpotLive)}</Text>
+                  {!demoData && (() => {
+                    const line = marketLine(todayDate);
+                    return line ? <Text style={{ color: colors.muted, fontSize: scaledFonts.tiny }}>{line}</Text> : null;
+                  })()}
+                </View>
                 {effSpotNote && (
                   <Text style={{ color: colors.muted, fontSize: scaledFonts.tiny, marginBottom: 10, marginLeft: 4 }}>{effSpotNote}</Text>
                 )}
