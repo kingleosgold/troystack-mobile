@@ -3,11 +3,11 @@
 ## BUILD RULES — READ BEFORE EVERY BUILD
 1. NEVER manually set buildNumber. Always INCREMENT from the current value.
 2. Before any build, run: cat app.json | grep buildNumber — confirm it's HIGHER than the last submitted build.
-3. The current highest build number Apple has received is 107 (v3.0.8, EAS build e1986ea0 from claude/mobile-builder-release-308, uploaded to App Store Connect 12/19/26). Next build must be 108 or higher.
+3. The current highest build number Apple has received is 107 (v3.0.8, EAS build e1986ea0, uploaded to App Store Connect 12/19/26). Next build must be 108 or higher. 107 is the 46076de snapshot (PR #209) that Jon's 3.0.8 go named, built from claude/mobile-builder-release-308 with only the image pin added. It doesn't carry main's merges from #210 on, so its What's New must describe 46076de, and those merges need a later build and Jon's go on that release.
 4. If a build FAILS, the buildNumber may still have been auto-incremented by EAS. Always check app.json after a failed build.
 5. After every successful submission, update this number: LAST SUBMITTED BUILD: 106 (v3.0.7, submitted to App Review 7/31/26). Uploaded, not yet submitted to App Review: 107 (v3.0.8, 12/19/26).
 - EAS auto-increments buildNumber on every build. Do NOT manually set buildNumber unless it needs to jump past a number Apple already received.
-- Before building, just VERIFY the current buildNumber is higher than LAST SUBMITTED BUILD. If it is, don't touch it — EAS will increment it.
+- Before building, just VERIFY the current buildNumber is at least the highest build number Apple has received (rule 3), so the next one EAS sets is higher. If it is, don't touch it, since EAS will increment it.
 - After each build, update LAST SUBMITTED BUILD to whatever EAS set it to.
 
 ## Project Overview
@@ -176,4 +176,4 @@ Gold benefits:
 
 ## EAS build image
 - iOS profiles pin `macos-tahoe-26.5-xcode-26.6`. EAS's `latest` moved to Xcode 27.1 in December 2026, which refuses Pods with a deployment target below iOS 15 (RevenueCat, AsyncStorage, RNSVG, ReachabilitySwift), so build da904d92 failed before compiling.
-- Moving to Xcode 27 means raising every Pod's deployment target to 15.1 first, for example in a Podfile post_install from a config plugin.
+- Moving to Xcode 27 means raising every Pod's deployment target to 15.1 first, for example in a Podfile post_install from a config plugin, or by upgrading those Pods to versions that already target iOS 15. Apple usually requires the new SDK for uploads each April, so plan the move to Xcode 27 before April 2027.
