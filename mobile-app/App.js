@@ -54,7 +54,7 @@ import { HOLDINGS_OWNER_KEY, asAddedBy, holdingMetal, mayAddEditedHolding, editM
 import { GUEST_MODE_KEY, SEEN_FIRST_LAUNCH_KEY, isFirstLaunch, guestModeAtLaunch, canSaveHoldings, GUEST_SAVE_NOTE, GUEST_BANNER, GUEST_CONTINUE } from './src/utils/guestMode';
 import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange, starterPicks } from './src/utils/quickPicks';
 import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMovers } from './src/utils/spotNote';
-import { REPORT_FOOTER, REPORT_WAITING, mergeKnownSpots, pdfSafe, plColor, reportMoney, reportPct, reportPriceLines, reportReady, reportRows, savedSpotsKnown } from './src/utils/stackReport';
+import { REPORT_FOOTER, mergeKnownSpots, pdfSafe, plColor, reportMoney, reportPct, reportPriceLines, reportReady, reportRows, reportWaiting, savedSpotsKnown } from './src/utils/stackReport';
 import { saveSpotReply, fetchSpotRaw, FOREGROUND_PRICE_FETCH_TIMEOUT_MS } from './src/utils/spotReply';
 import { runSpotFetch, dropStaleLive, stampLive } from './src/utils/spotFetch';
 import { todaysUnitValue, offersTodaysValue, applyTodaysValue, formAfterTodaysValueChange, localDateString } from './src/utils/todaysValue';
@@ -11237,8 +11237,9 @@ function AppContent() {
       Alert.alert('No Holdings', 'Add holdings first, then export your ledger.');
       return;
     }
-    if (!reportReady({ items: { gold: goldItems, silver: silverItems, platinum: platinumItems, palladium: palladiumItems }, knownMetals: knownSpotMetals })) {
-      Alert.alert('Prices Loading', REPORT_WAITING);
+    const ledgerItems = { gold: goldItems, silver: silverItems, platinum: platinumItems, palladium: palladiumItems };
+    if (!reportReady({ items: ledgerItems, knownMetals: knownSpotMetals })) {
+      Alert.alert('Prices Loading', reportWaiting({ items: ledgerItems, knownMetals: knownSpotMetals }));
       return;
     }
     setLedgerPinDigits(['', '', '', '']);

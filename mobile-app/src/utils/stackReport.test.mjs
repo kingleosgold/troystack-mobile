@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   REPORT_FOOTER,
-  REPORT_WAITING,
   mergeKnownSpots,
   pdfSafe,
   plColor,
@@ -14,6 +13,7 @@ import {
   reportReady,
   reportRow,
   reportRows,
+  reportWaiting,
   savedSpotsKnown,
 } from './stackReport.js';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
@@ -72,7 +72,16 @@ test('the ledger waits while a held metal is still on its placeholder', () => {
   assert.equal(reportReady({ items, knownMetals: { gold: true, palladium: true } }), true);
   // A metal the stack doesn't hold doesn't hold it up
   assert.equal(reportReady({ items: { silver: [{}] }, knownMetals: { silver: true } }), true);
-  assert.ok(!REPORT_WAITING.includes('\u2014'));
+});
+
+test('the wait names the held metals with no fetched price', () => {
+  const items = { gold: [{}], platinum: [{}], palladium: [{}] };
+  assert.equal(reportWaiting({ items, knownMetals: { gold: true, platinum: true } }),
+    "The Palladium price hasn't loaded yet, so the ledger would show a placeholder value. Try again once prices load.");
+  assert.equal(reportWaiting({ items, knownMetals: { gold: true } }),
+    "The Platinum and Palladium prices haven't loaded yet, so the ledger would show a placeholder value. Try again once prices load.");
+  assert.equal(reportWaiting({ items, knownMetals: { gold: true, platinum: true, palladium: true } }), null);
+  assert.ok(!reportWaiting({ items, knownMetals: {} }).includes('\u2014'));
 });
 
 test('saved spots count as known only when they read as a price', () => {
@@ -120,7 +129,20 @@ test('a held metal the live fetch left out says it uses a saved price', () => {
   const lines = reportPriceLines({
     items: { gold: [{}], palladium: [{}] }, spots, live: true, liveMetals: { gold: true }, timestamp: null, now,
   });
-  assert.equal(lines[1], "Palladium price isn't live yet, so it uses a saved price");
+  assert.deepEqual(lines, ['Spot used: Gold $4,530.00/oz, Palladium $1,740.00/oz', "Palladium price isn't live yet, so it uses a saved price"]);
+});
+
+test('two left-out metals read in the plural, after the live time', () => {
+  const lines = reportPriceLines({
+    items: { gold: [{}], platinum: [{}], palladium: [{}] }, spots, live: true, liveMetals: { gold: true },
+    timestamp: new Date(2026, 11, 19, 8, 40).toISOString(), now,
+  });
+  assert.deepEqual(lines.slice(1), ['Live prices as of today at 8:40 AM', "Platinum and palladium prices aren't live yet, so they use saved prices"]);
+});
+
+test('a live reply with an unreadable time prints only the spot line', () => {
+  const lines = reportPriceLines({ items: { gold: [{}] }, spots, live: true, liveMetals: { gold: true }, timestamp: 'nope', now });
+  assert.deepEqual(lines, ['Spot used: Gold $4,530.00/oz']);
 });
 
 test('no holdings means no price lines', () => {
