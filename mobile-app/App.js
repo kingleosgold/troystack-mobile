@@ -54,6 +54,7 @@ import { HOLDINGS_OWNER_KEY, asAddedBy, holdingMetal, mayAddEditedHolding, editM
 import { GUEST_MODE_KEY, SEEN_FIRST_LAUNCH_KEY, isFirstLaunch, guestModeAtLaunch, canSaveHoldings, GUEST_SAVE_NOTE, GUEST_BANNER, GUEST_CONTINUE } from './src/utils/guestMode';
 import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange, starterPicks } from './src/utils/quickPicks';
 import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMovers } from './src/utils/spotNote';
+import { REPORT_FOOTER, mergeKnownSpots, pdfSafe, plColor, reportMoney, reportPct, reportPriceLines, reportReady, reportRows, reportWaiting, savedSpotsKnown } from './src/utils/stackReport';
 import { saveSpotReply, fetchSpotRaw, FOREGROUND_PRICE_FETCH_TIMEOUT_MS } from './src/utils/spotReply';
 import { runSpotFetch, dropStaleLive, stampLive } from './src/utils/spotFetch';
 import { todaysUnitValue, offersTodaysValue, applyTodaysValue, formAfterTodaysValueChange, localDateString } from './src/utils/todaysValue';
@@ -2588,6 +2589,9 @@ function AppContent() {
   const [spotLandedOnce, setSpotLandedOnce] = useState(false);
   // Which metals took a price from the latest fetch. One the API left out keeps the placeholder or an old cached price
   const [liveSpotMetals, setLiveSpotMetals] = useState({});
+  // Which metals hold a real fetched price, saved or live. One that isn't
+  // still shows the placeholder above, so the Stack Ledger won't print it.
+  const [knownSpotMetals, setKnownSpotMetals] = useState({});
 
   // Spot Price Daily Change
   const [spotChange, setSpotChange] = useState({
@@ -4012,6 +4016,7 @@ function AppContent() {
       if (goldS) setGoldSpot(parseFloat(goldS) || 2600);
       if (platinumS) setPlatinumSpot(parseFloat(platinumS) || 2100);
       if (palladiumS) setPalladiumSpot(parseFloat(palladiumS) || 1740);
+      setKnownSpotMetals(prev => ({ ...savedSpotsKnown({ silver: silverS, gold: goldS, platinum: platinumS, palladium: palladiumS }), ...prev }));
       if (timestamp) setPriceTimestamp(timestamp);
       if (storedTheme && ['system', 'light', 'dark'].includes(storedTheme)) {
         setThemePreference(storedTheme);
@@ -9201,6 +9206,7 @@ function AppContent() {
       priceSourceRef.current = source;
       setPriceTimestamp(savedAt);
       setLiveSpotMetals(liveMetals);
+      setKnownSpotMetals(prev => mergeKnownSpots(prev, liveMetals));
       // Stamped from when the reply landed, so a reply held behind a newer
       // fetch that missed keeps only the grace it had left. A clock set back
       // since the landing reads not live, as the held slot does, and leaves
@@ -11231,6 +11237,11 @@ function AppContent() {
       Alert.alert('No Holdings', 'Add holdings first, then export your ledger.');
       return;
     }
+    const ledgerItems = { gold: goldItems, silver: silverItems, platinum: platinumItems, palladium: palladiumItems };
+    if (!reportReady({ items: ledgerItems, knownMetals: knownSpotMetals })) {
+      Alert.alert('Prices Loading', reportWaiting({ items: ledgerItems, knownMetals: knownSpotMetals }));
+      return;
+    }
     setLedgerPinDigits(['', '', '', '']);
     setShowLedgerPinModal(true);
     setTimeout(() => ledgerPinRefs.current[0]?.focus(), 200);
@@ -11243,25 +11254,10 @@ function AppContent() {
 
       const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 
-      const allHoldings = [
-        ...goldItems.map(i => ({ ...i, metal: 'Gold', spot: goldSpot })),
-        ...silverItems.map(i => ({ ...i, metal: 'Silver', spot: silverSpot })),
-        ...platinumItems.map(i => ({ ...i, metal: 'Platinum', spot: platinumSpot })),
-        ...palladiumItems.map(i => ({ ...i, metal: 'Palladium', spot: palladiumSpot })),
-      ];
-
-      // Compute totals
-      let totalCost = 0;
-      let totalValue = 0;
-      allHoldings.forEach(h => {
-        const totalOz = (parseFloat(h.ozt) || 0) * (parseInt(h.quantity) || 1);
-        const cost = ((parseFloat(h.unitPrice) || 0) * (parseInt(h.quantity) || 1)) + (parseFloat(h.taxes) || 0) + (parseFloat(h.shipping) || 0);
-        const value = totalOz * (h.spot || 0);
-        totalCost += cost;
-        totalValue += value;
-      });
-      const totalPL = totalValue - totalCost;
-      const plPct = totalCost > 0 ? (totalPL / totalCost) * 100 : 0;
+      const spotsUsed = { gold: goldSpot, silver: silverSpot, platinum: platinumSpot, palladium: palladiumSpot };
+      const itemsByMetal = { gold: goldItems, silver: silverItems, platinum: platinumItems, palladium: palladiumItems };
+      const { rows: allHoldings, totalCost, totalValue, totalPL, plPct } = reportRows(itemsByMetal, spotsUsed);
+      const priceLines = reportPriceLines({ items: itemsByMetal, spots: spotsUsed, live: spotPricesLive, liveMetals: liveSpotMetals, timestamp: priceTimestamp });
 
       const pdfDoc = await PDFDocument.create();
       pdfDoc.setTitle('TroyStack Stack Ledger');
@@ -11300,9 +11296,9 @@ function AppContent() {
       page.drawText('Portfolio Summary', { x: MARGIN + 12, y: y - 18, size: 12, font: helveticaBold, color: dark });
 
       const summaryItems = [
-        { label: 'Total Value', value: `$${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
-        { label: 'Cost Basis', value: `$${totalCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
-        { label: 'Unrealized P/L', value: `${totalPL >= 0 ? '+' : ''}$${totalPL.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${plPct >= 0 ? '+' : ''}${plPct.toFixed(2)}%)`, color: totalPL >= 0 ? green : red },
+        { label: 'Total Value', value: reportMoney(totalValue, { cents: true }) },
+        { label: 'Cost Basis', value: reportMoney(totalCost, { cents: true }) },
+        { label: 'Unrealized P/L', value: `${reportMoney(totalPL, { cents: true, signed: true })} (${reportPct(plPct)})`, color: plColor(totalPL, 2) === 'loss' ? red : plColor(totalPL, 2) === 'gain' ? green : dark },
         { label: 'Holdings', value: `${allHoldings.length} item${allHoldings.length === 1 ? '' : 's'}` },
       ];
       let sy = y - 38;
@@ -11311,7 +11307,14 @@ function AppContent() {
         page.drawText(item.value, { x: MARGIN + 110, y: sy, size: 10, font: helveticaBold, color: item.color || dark });
         sy -= 14;
       });
-      y -= 110;
+      y -= 104;
+
+      // Which spot prices valued the stack, and when
+      priceLines.forEach(line => {
+        page.drawText(pdfSafe(line), { x: MARGIN, y, size: 9, font: helvetica, color: muted });
+        y -= 13;
+      });
+      y -= 10;
 
       // Holdings table
       page.drawText('Holdings', { x: MARGIN, y, size: 14, font: helveticaBold, color: dark });
@@ -11337,30 +11340,25 @@ function AppContent() {
           y = PAGE_H - MARGIN;
         }
         const h = allHoldings[i];
-        const qty = parseInt(h.quantity) || 1;
-        const ozEach = parseFloat(h.ozt) || 0;
-        const totalOz = ozEach * qty;
-        const cost = ((parseFloat(h.unitPrice) || 0) * qty) + (parseFloat(h.taxes) || 0) + (parseFloat(h.shipping) || 0);
-        const value = totalOz * (h.spot || 0);
-        const pl = value - cost;
+        const { qty, totalOz, cost, value, pl } = h;
 
         if (i % 2 === 0) {
           page.drawRectangle({ x: MARGIN, y: y - 3, width: PAGE_W - MARGIN * 2, height: 14, color: lightGray });
         }
-        const productName = (h.productName || '').substring(0, 32);
+        const productName = Array.from(pdfSafe(h.productName)).slice(0, 32).join('');
         page.drawText(h.metal, { x: colX.metal + 4, y, size: 8, font: helvetica, color: dark });
         page.drawText(productName, { x: colX.product + 4, y, size: 8, font: helvetica, color: dark });
         page.drawText(totalOz.toFixed(2), { x: colX.oz + 4, y, size: 8, font: helvetica, color: dark });
         page.drawText(String(qty), { x: colX.qty + 4, y, size: 8, font: helvetica, color: dark });
-        page.drawText(`$${cost.toFixed(0)}`, { x: colX.cost + 4, y, size: 8, font: helvetica, color: dark });
-        page.drawText(`$${value.toFixed(0)}`, { x: colX.value + 4, y, size: 8, font: helvetica, color: dark });
-        page.drawText(`${pl >= 0 ? '+' : ''}$${pl.toFixed(0)}`, { x: colX.pl + 4, y, size: 8, font: helvetica, color: pl >= 0 ? green : red });
+        page.drawText(reportMoney(cost), { x: colX.cost + 4, y, size: 8, font: helvetica, color: dark });
+        page.drawText(reportMoney(value), { x: colX.value + 4, y, size: 8, font: helvetica, color: dark });
+        page.drawText(reportMoney(pl, { signed: true }), { x: colX.pl + 4, y, size: 8, font: helvetica, color: plColor(pl, 0) === 'loss' ? red : plColor(pl, 0) === 'gain' ? green : dark });
         y -= 14;
       }
 
       // Footer on last page
       const footerY = MARGIN - 20;
-      page.drawText('Generated by TroyStack — troystack.com', { x: MARGIN, y: footerY, size: 8, font: helvetica, color: muted });
+      page.drawText(REPORT_FOOTER, { x: MARGIN, y: footerY, size: 8, font: helvetica, color: muted });
 
       const pdfBytes = await pdfDoc.save();
 
