@@ -54,7 +54,7 @@ import { HOLDINGS_OWNER_KEY, asAddedBy, holdingMetal, mayAddEditedHolding, editM
 import { GUEST_MODE_KEY, SEEN_FIRST_LAUNCH_KEY, isFirstLaunch, guestModeAtLaunch, canSaveHoldings, GUEST_SAVE_NOTE, GUEST_BANNER, GUEST_CONTINUE } from './src/utils/guestMode';
 import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange, starterPicks } from './src/utils/quickPicks';
 import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMovers } from './src/utils/spotNote';
-import { REPORT_FOOTER, REPORT_WAITING, pdfSafe, reportMoney, reportPriceLines, reportReady, reportRows } from './src/utils/stackReport';
+import { REPORT_FOOTER, REPORT_WAITING, mergeKnownSpots, pdfSafe, plColor, reportMoney, reportPct, reportPriceLines, reportReady, reportRows, savedSpotsKnown } from './src/utils/stackReport';
 import { saveSpotReply, fetchSpotRaw, FOREGROUND_PRICE_FETCH_TIMEOUT_MS } from './src/utils/spotReply';
 import { runSpotFetch, dropStaleLive, stampLive } from './src/utils/spotFetch';
 import { todaysUnitValue, offersTodaysValue, applyTodaysValue, formAfterTodaysValueChange, localDateString } from './src/utils/todaysValue';
@@ -2589,6 +2589,9 @@ function AppContent() {
   const [spotLandedOnce, setSpotLandedOnce] = useState(false);
   // Which metals took a price from the latest fetch. One the API left out keeps the placeholder or an old cached price
   const [liveSpotMetals, setLiveSpotMetals] = useState({});
+  // Which metals hold a real fetched price, saved or live. One that isn't
+  // still shows the placeholder above, so the Stack Ledger won't print it.
+  const [knownSpotMetals, setKnownSpotMetals] = useState({});
 
   // Spot Price Daily Change
   const [spotChange, setSpotChange] = useState({
@@ -4013,6 +4016,7 @@ function AppContent() {
       if (goldS) setGoldSpot(parseFloat(goldS) || 2600);
       if (platinumS) setPlatinumSpot(parseFloat(platinumS) || 2100);
       if (palladiumS) setPalladiumSpot(parseFloat(palladiumS) || 1740);
+      setKnownSpotMetals(prev => ({ ...savedSpotsKnown({ silver: silverS, gold: goldS, platinum: platinumS, palladium: palladiumS }), ...prev }));
       if (timestamp) setPriceTimestamp(timestamp);
       if (storedTheme && ['system', 'light', 'dark'].includes(storedTheme)) {
         setThemePreference(storedTheme);
@@ -9202,6 +9206,7 @@ function AppContent() {
       priceSourceRef.current = source;
       setPriceTimestamp(savedAt);
       setLiveSpotMetals(liveMetals);
+      setKnownSpotMetals(prev => mergeKnownSpots(prev, liveMetals));
       // Stamped from when the reply landed, so a reply held behind a newer
       // fetch that missed keeps only the grace it had left. A clock set back
       // since the landing reads not live, as the held slot does, and leaves
@@ -11232,7 +11237,7 @@ function AppContent() {
       Alert.alert('No Holdings', 'Add holdings first, then export your ledger.');
       return;
     }
-    if (!reportReady({ live: spotPricesLive, timestamp: priceTimestamp })) {
+    if (!reportReady({ items: { gold: goldItems, silver: silverItems, platinum: platinumItems, palladium: palladiumItems }, knownMetals: knownSpotMetals })) {
       Alert.alert('Prices Loading', REPORT_WAITING);
       return;
     }
@@ -11292,7 +11297,7 @@ function AppContent() {
       const summaryItems = [
         { label: 'Total Value', value: reportMoney(totalValue, { cents: true }) },
         { label: 'Cost Basis', value: reportMoney(totalCost, { cents: true }) },
-        { label: 'Unrealized P/L', value: `${reportMoney(totalPL, { cents: true, signed: true })} (${plPct >= 0 ? '+' : ''}${plPct.toFixed(2)}%)`, color: totalPL >= 0 ? green : red },
+        { label: 'Unrealized P/L', value: `${reportMoney(totalPL, { cents: true, signed: true })} (${reportPct(plPct)})`, color: plColor(totalPL, 2) === 'loss' ? red : plColor(totalPL, 2) === 'gain' ? green : dark },
         { label: 'Holdings', value: `${allHoldings.length} item${allHoldings.length === 1 ? '' : 's'}` },
       ];
       let sy = y - 38;
@@ -11339,14 +11344,14 @@ function AppContent() {
         if (i % 2 === 0) {
           page.drawRectangle({ x: MARGIN, y: y - 3, width: PAGE_W - MARGIN * 2, height: 14, color: lightGray });
         }
-        const productName = pdfSafe(Array.from(h.productName || '').slice(0, 32).join(''));
+        const productName = Array.from(pdfSafe(h.productName)).slice(0, 32).join('');
         page.drawText(h.metal, { x: colX.metal + 4, y, size: 8, font: helvetica, color: dark });
         page.drawText(productName, { x: colX.product + 4, y, size: 8, font: helvetica, color: dark });
         page.drawText(totalOz.toFixed(2), { x: colX.oz + 4, y, size: 8, font: helvetica, color: dark });
         page.drawText(String(qty), { x: colX.qty + 4, y, size: 8, font: helvetica, color: dark });
         page.drawText(reportMoney(cost), { x: colX.cost + 4, y, size: 8, font: helvetica, color: dark });
         page.drawText(reportMoney(value), { x: colX.value + 4, y, size: 8, font: helvetica, color: dark });
-        page.drawText(reportMoney(pl, { signed: true }), { x: colX.pl + 4, y, size: 8, font: helvetica, color: pl >= 0 ? green : red });
+        page.drawText(reportMoney(pl, { signed: true }), { x: colX.pl + 4, y, size: 8, font: helvetica, color: plColor(pl, 0) === 'loss' ? red : plColor(pl, 0) === 'gain' ? green : dark });
         y -= 14;
       }
 

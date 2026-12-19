@@ -5,13 +5,18 @@ import { readFileSync } from 'node:fs';
 import {
   REPORT_FOOTER,
   REPORT_WAITING,
+  mergeKnownSpots,
   pdfSafe,
+  plColor,
   reportMoney,
+  reportPct,
   reportPriceLines,
   reportReady,
   reportRow,
   reportRows,
+  savedSpotsKnown,
 } from './stackReport.js';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 
 const now = new Date(2026, 11, 19, 9, 0);
 const spots = { gold: 4530, silver: 77, platinum: 2100, palladium: 1740 };
@@ -60,11 +65,36 @@ test('money has separators and a sign before the dollar', () => {
   assert.equal(reportMoney(NaN), '$0');
 });
 
-test('the ledger waits while the prices are only placeholders', () => {
-  assert.equal(reportReady({ live: false, timestamp: null }), false);
-  assert.equal(reportReady({ live: false, timestamp: '2026-12-18T15:40:00Z' }), true);
-  assert.equal(reportReady({ live: true, timestamp: null }), true);
+test('the ledger waits while a held metal is still on its placeholder', () => {
+  const items = { gold: [{}], palladium: [{}] };
+  assert.equal(reportReady({ items, knownMetals: {} }), false);
+  assert.equal(reportReady({ items, knownMetals: { gold: true } }), false);
+  assert.equal(reportReady({ items, knownMetals: { gold: true, palladium: true } }), true);
+  // A metal the stack doesn't hold doesn't hold it up
+  assert.equal(reportReady({ items: { silver: [{}] }, knownMetals: { silver: true } }), true);
   assert.ok(!REPORT_WAITING.includes('\u2014'));
+});
+
+test('saved spots count as known only when they read as a price', () => {
+  assert.deepEqual(savedSpotsKnown({ silver: '77.1', gold: null, platinum: 'abc', palladium: '0' }), { silver: true });
+  assert.deepEqual(savedSpotsKnown(undefined), {});
+});
+
+test('a live reply adds its metals and never forgets one', () => {
+  const k = mergeKnownSpots({ silver: true }, { gold: true, silver: false });
+  assert.deepEqual(k, { silver: true, gold: true });
+  assert.deepEqual(mergeKnownSpots(undefined, undefined), {});
+});
+
+test('P/L color and percent follow the rounded value', () => {
+  assert.equal(plColor(-0.3, 0), 'even');
+  assert.equal(plColor(-0.6, 0), 'loss');
+  assert.equal(plColor(0.004, 2), 'even');
+  assert.equal(plColor(12, 2), 'gain');
+  assert.equal(reportPct(-0.004), '0.00%');
+  assert.equal(reportPct(1.254), '+1.25%');
+  assert.equal(reportPct(-3), '-3.00%');
+  assert.equal(reportPct(NaN), '0.00%');
 });
 
 test('price lines name the held metals and when the prices are live', () => {
@@ -103,6 +133,25 @@ test('pdfSafe keeps Latin-1 and swaps what the font cannot draw', () => {
   assert.equal(pdfSafe('Panda 熊猫 🐼'), 'Panda ?? ?');
   assert.equal(pdfSafe('a\nb'), 'a b');
   assert.equal(pdfSafe(null), '');
+  assert.equal(pdfSafe('Britannia\u2122 \u20AC5'), 'Britannia\u2122 \u20AC5');
+});
+
+test('everything pdfSafe returns draws in the PDF font', async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  let all = '';
+  for (let cp = 0; cp <= 0x2FFFF; cp += 1) {
+    if (cp >= 0xD800 && cp <= 0xDFFF) continue;
+    all += String.fromCodePoint(cp);
+  }
+  const safe = pdfSafe(all);
+  assert.doesNotThrow(() => font.encodeText(safe));
+  assert.doesNotThrow(() => font.widthOfTextAtSize(safe, 8));
+});
+
+test('price lines say saved when no live price has landed and one is missing', () => {
+  const lines = reportPriceLines({ items: { gold: [{}] }, spots, live: false, liveMetals: {}, timestamp: null, now });
+  assert.deepEqual(lines, ['Spot used: Gold $4,530.00/oz', 'Saved prices, not live']);
 });
 
 test('the footer and the ledger code carry no em dash', () => {

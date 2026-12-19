@@ -60,10 +60,45 @@ export const reportMoney = (n, { cents = false, signed = false } = {}) => {
 // The held metals, in the ledger's order.
 const heldMetals = (items) => METALS.filter((m) => (items?.[m] || []).length > 0);
 
-// Whether the ledger can be made now. Before any live price lands this
-// session and with no saved prices, the spot prices are the app's
-// placeholders, so the ledger waits.
-export const reportReady = ({ live, timestamp }) => !!live || !!timestamp;
+// The metals whose saved spot price at launch is a real number. One with
+// nothing saved, or junk, keeps the app's placeholder.
+export const savedSpotsKnown = (saved) => {
+  const known = {};
+  METALS.forEach((m) => {
+    const n = parseFloat(saved?.[m]);
+    if (Number.isFinite(n) && n > 0) known[m] = true;
+  });
+  return known;
+};
+
+// Adds the metals a live reply priced. A metal stays known once it is.
+export const mergeKnownSpots = (known, liveMetals) => {
+  const next = { ...(known || {}) };
+  METALS.forEach((m) => { if (liveMetals?.[m]) next[m] = true; });
+  return next;
+};
+
+// Whether the ledger can be made now. Every held metal needs a fetched
+// price, saved or live. One still on the app's placeholder makes it wait.
+export const reportReady = ({ items, knownMetals }) =>
+  heldMetals(items).every((m) => !!knownMetals?.[m]);
+
+// Whether a P/L reads as a gain, a loss or even once rounded to `digits`, so
+// a loss that prints as $0 isn't colored red.
+export const plColor = (n, digits = 0) => {
+  const r = Number((Number.isFinite(n) ? n : 0).toFixed(digits));
+  if (r > 0) return 'gain';
+  if (r < 0) return 'loss';
+  return 'even';
+};
+
+// A P/L percent as "+1.25%", "-3.00%" or "0.00%".
+export const reportPct = (pct) => {
+  const v = Number.isFinite(pct) ? pct : 0;
+  const r = Number(v.toFixed(2));
+  const sign = r > 0 ? '+' : r < 0 ? '-' : '';
+  return `${sign}${Math.abs(r).toFixed(2)}%`;
+};
 
 // The lines under the summary that say which spot prices valued the stack
 // and where they came from.
@@ -89,12 +124,14 @@ export const reportPriceLines = ({ items, spots, live, liveMetals, timestamp, no
 // outside it fails the whole export. Curly quotes and dashes turn plain,
 // and anything else it can't draw becomes a question mark.
 const SWAPS = { '\u2018': "'", '\u2019': "'", '\u201C': '"', '\u201D': '"', '\u2013': '-', '\u2014': '-', '\u2026': '...', '\u00A0': ' ' };
+// The characters WinAnsi draws outside Latin-1, kept as they are.
+const WIN_ANSI_EXTRA = new Set(Array.from('\u20AC\u201A\u0192\u201E\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u017D\u2022\u02DC\u2122\u0161\u203A\u0153\u017E\u0178'));
 export const pdfSafe = (text) => Array.from(String(text ?? ''))
   .map((ch) => {
     if (SWAPS[ch]) return SWAPS[ch];
     const code = ch.codePointAt(0);
     if (code === 9 || code === 10 || code === 13) return ' ';
-    if ((code >= 0x20 && code <= 0x7E) || (code >= 0xA1 && code <= 0xFF)) return ch;
+    if ((code >= 0x20 && code <= 0x7E) || (code >= 0xA1 && code <= 0xFF) || WIN_ANSI_EXTRA.has(ch)) return ch;
     return '?';
   })
   .join('');
