@@ -1,0 +1,118 @@
+// Run with: node --test mobile-app/src/utils/stackReport.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  REPORT_FOOTER,
+  REPORT_WAITING,
+  pdfSafe,
+  reportMoney,
+  reportPriceLines,
+  reportReady,
+  reportRow,
+  reportRows,
+} from './stackReport.js';
+
+const now = new Date(2026, 11, 19, 9, 0);
+const spots = { gold: 4530, silver: 77, platinum: 2100, palladium: 1740 };
+
+test('a row counts quantity, tax and shipping like the old ledger', () => {
+  const r = reportRow({ ozt: '1', quantity: '10', unitPrice: '80', taxes: '5', shipping: '15' }, 77);
+  assert.equal(r.qty, 10);
+  assert.equal(r.totalOz, 10);
+  assert.equal(r.cost, 820);
+  assert.equal(r.value, 770);
+  assert.equal(r.pl, -50);
+});
+
+test('a missing quantity counts as one and junk numbers as zero', () => {
+  const r = reportRow({ ozt: 'abc', unitPrice: undefined }, 77);
+  assert.equal(r.qty, 1);
+  assert.equal(r.cost, 0);
+  assert.equal(r.value, 0);
+});
+
+test('rows run gold, silver, platinum, palladium and total up', () => {
+  const out = reportRows({
+    silver: [{ productName: 'Eagle', ozt: 1, quantity: 2, unitPrice: 50 }],
+    gold: [{ productName: 'Buffalo', ozt: 1, quantity: 1, unitPrice: 4000 }],
+  }, spots);
+  assert.deepEqual(out.rows.map((r) => r.metal), ['Gold', 'Silver']);
+  assert.equal(out.totalCost, 4100);
+  assert.equal(out.totalValue, 4530 + 154);
+  assert.equal(out.totalPL, 584);
+  assert.ok(Math.abs(out.plPct - 14.2439) < 0.001);
+});
+
+test('an empty stack has no P/L percent', () => {
+  const out = reportRows({}, spots);
+  assert.equal(out.rows.length, 0);
+  assert.equal(out.plPct, 0);
+});
+
+test('money has separators and a sign before the dollar', () => {
+  assert.equal(reportMoney(45300), '$45,300');
+  assert.equal(reportMoney(-1234.4), '-$1,234');
+  assert.equal(reportMoney(1234.4, { signed: true }), '+$1,234');
+  assert.equal(reportMoney(4530, { cents: true }), '$4,530.00');
+  assert.equal(reportMoney(-0.3), '$0');
+  assert.equal(reportMoney(-0.004, { cents: true, signed: true }), '$0.00');
+  assert.equal(reportMoney(NaN), '$0');
+});
+
+test('the ledger waits while the prices are only placeholders', () => {
+  assert.equal(reportReady({ live: false, timestamp: null }), false);
+  assert.equal(reportReady({ live: false, timestamp: '2026-12-18T15:40:00Z' }), true);
+  assert.equal(reportReady({ live: true, timestamp: null }), true);
+  assert.ok(!REPORT_WAITING.includes('\u2014'));
+});
+
+test('price lines name the held metals and when the prices are live', () => {
+  const lines = reportPriceLines({
+    items: { gold: [{}], silver: [{}] },
+    spots,
+    live: true,
+    liveMetals: { gold: true, silver: true },
+    timestamp: new Date(2026, 11, 19, 8, 40).toISOString(),
+    now,
+  });
+  assert.deepEqual(lines, ['Spot used: Gold $4,530.00/oz, Silver $77.00/oz', 'Live prices as of today at 8:40 AM']);
+});
+
+test('saved prices say so', () => {
+  const lines = reportPriceLines({
+    items: { platinum: [{}] }, spots, live: false, liveMetals: {}, timestamp: new Date(2026, 11, 17, 15, 5).toISOString(), now,
+  });
+  assert.deepEqual(lines, ['Spot used: Platinum $2,100.00/oz', 'Saved prices from Dec 17 at 3:05 PM, not live']);
+});
+
+test('a held metal the live fetch left out says it uses a saved price', () => {
+  const lines = reportPriceLines({
+    items: { gold: [{}], palladium: [{}] }, spots, live: true, liveMetals: { gold: true }, timestamp: null, now,
+  });
+  assert.equal(lines[1], "Palladium price isn't live yet, so it uses a saved price");
+});
+
+test('no holdings means no price lines', () => {
+  assert.deepEqual(reportPriceLines({ items: {}, spots, live: true, now }), []);
+});
+
+test('pdfSafe keeps Latin-1 and swaps what the font cannot draw', () => {
+  assert.equal(pdfSafe('Café Maple ½ oz'), 'Café Maple ½ oz');
+  assert.equal(pdfSafe('Kangaroo \u2014 \u201C2024\u201D'), 'Kangaroo - "2024"');
+  assert.equal(pdfSafe('Panda 熊猫 🐼'), 'Panda ?? ?');
+  assert.equal(pdfSafe('a\nb'), 'a b');
+  assert.equal(pdfSafe(null), '');
+});
+
+test('the footer and the ledger code carry no em dash', () => {
+  assert.ok(!REPORT_FOOTER.includes('\u2014'));
+  const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
+  const start = app.indexOf('const generateStackLedger');
+  const end = app.indexOf('const exportCSV');
+  assert.ok(start > 0 && end > start);
+  const body = app.slice(start, end);
+  assert.ok(!body.includes('\u2014'), 'ledger code has an em dash');
+  assert.ok(body.includes('pdfSafe('), 'product names go through pdfSafe');
+  assert.ok(body.includes('reportRows('), 'ledger math comes from reportRows');
+});
