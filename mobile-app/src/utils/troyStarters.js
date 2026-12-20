@@ -59,11 +59,17 @@ export function localDay(now = new Date()) {
   return Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
 }
 
-/** `count` items from `pool`, starting at the day's slot and wrapping. */
+/**
+ * `count` items from `pool`, starting at the day's slot and wrapping. The
+ * start moves `count` places a day, so tomorrow's set doesn't reuse today's
+ * where the pool allows, and drifts one more place each week, so a pool of
+ * seven isn't pinned to the weekday.
+ */
 export function rotate(pool, day, count) {
   if (!pool.length || count <= 0) return [];
   const n = Math.min(count, pool.length);
-  const start = ((day % pool.length) + pool.length) % pool.length;
+  const raw = day * n + Math.floor(day / 7);
+  const start = ((raw % pool.length) + pool.length) % pool.length;
   return Array.from({ length: n }, (_, i) => pool[(start + i) % pool.length]);
 }
 
@@ -86,9 +92,12 @@ export function troyStarters({ signedIn, heldMetals = [], now = new Date() } = {
     const pool = STACK_POOL.filter(p => !p.metal || held.has(p.metal));
     return [BRIEF_CHIP, STACK_CHIP, ...rotate(pool, day, 2), SCAN_CHIP];
   }
+  // A closed weekend leads with the week's questions, then rotates the rest.
   const closed = marketClosed(now);
-  const pool = MARKET_POOL.filter(p => (closed ? !p.open : !p.closed));
-  const market = rotate(pool, day, 3);
+  const lead = closed ? MARKET_POOL.filter(p => p.closed) : [];
+  const rest = MARKET_POOL.filter(p => !p.open && !p.closed);
+  const pool = closed ? rest : MARKET_POOL.filter(p => !p.closed);
+  const market = [...lead, ...rotate(pool, day, 3 - lead.length)];
   return signedIn ? [BRIEF_CHIP, ...market, SCAN_CHIP] : [...market, SCAN_CHIP];
 }
 

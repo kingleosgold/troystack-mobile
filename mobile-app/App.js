@@ -15032,7 +15032,7 @@ function AppContent() {
                       {troyStarters({
                         signedIn: !!supabaseUser,
                         heldMetals: heldMetalsOf({ gold: goldItems, silver: silverItems, platinum: platinumItems, palladium: palladiumItems }),
-                      }).map((chip, i) => (
+                      }).map((chip) => (
                         <TouchableOpacity
                           key={chip.label}
                           style={{

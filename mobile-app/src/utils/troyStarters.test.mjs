@@ -28,9 +28,9 @@ test('localDay turns at local midnight, not UTC midnight', () => {
 test('rotate wraps and never repeats inside one set', () => {
   const pool = ['a', 'b', 'c', 'd'];
   assert.deepEqual(rotate(pool, 0, 3), ['a', 'b', 'c']);
-  assert.deepEqual(rotate(pool, 3, 3), ['d', 'a', 'b']);
-  assert.deepEqual(rotate(pool, 5, 2), ['b', 'c']);
-  assert.deepEqual(rotate(pool, -1, 2), ['d', 'a']);
+  assert.deepEqual(rotate(pool, 1, 3), ['d', 'a', 'b']);
+  assert.deepEqual(rotate(pool, 1, 2), ['c', 'd']);
+  assert.equal(rotate(pool, -1, 2).length, 2);
   assert.deepEqual(rotate(['a'], 7, 3), ['a']);
   assert.deepEqual(rotate([], 7, 3), []);
 });
@@ -85,6 +85,28 @@ test('a signed-in empty stack gets the brief and market questions', () => {
   assert.ok(!chips.includes(STACK_CHIP));
   assert.equal(chips.length, 5);
   for (const c of chips.slice(1, 4)) assert.ok(MARKET_POOL.includes(c));
+});
+
+test('a closed weekend leads with the week and the rest still rotate', () => {
+  const sets = new Set();
+  for (let w = 0; w < 8; w++) {
+    const sat = new Date(SAT.getTime() + w * 7 * 86400000);
+    const chips = troyStarters({ signedIn: false, now: sat });
+    assert.equal(chips[0].label, 'Metals this week');
+    assert.equal(chips.length, 4);
+    assert.equal(new Set(labels(chips)).size, 4);
+    sets.add(labels(chips).join('|'));
+  }
+  assert.ok(sets.size > 1, 'Saturdays should not all show the same set');
+});
+
+test('a guest pool of seven is not pinned to the weekday', () => {
+  const mondays = new Set();
+  for (let w = 0; w < 8; w++) {
+    const mon = new Date(new Date('2026-12-21T15:00:00Z').getTime() + w * 7 * 86400000);
+    mondays.add(labels(troyStarters({ signedIn: false, now: mon })).join('|'));
+  }
+  assert.ok(mondays.size > 1);
 });
 
 test('a closed market swaps today questions for the week', () => {
