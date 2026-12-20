@@ -52,6 +52,7 @@ import { SCAN_AI_NOTE, SCAN_SOURCE_MESSAGE, scanPickerButtons } from './src/util
 import { fitAlertButtons } from './src/utils/alertButtons';
 import { HOLDINGS_OWNER_KEY, asAddedBy, holdingMetal, mayAddEditedHolding, editMarkAhead, asRestoredBy, localHoldingsToSync, mayUploadLocalStack, pendingEdits, stackOwnerOf, syncedKeys, withEditMarks, withPendingEdits, withRetryMarks, withRowLookups, withoutGuestMark, withoutGuestMarkOn, withoutSentEditMark } from './src/utils/holdingsUpload';
 import { GUEST_MODE_KEY, SEEN_FIRST_LAUNCH_KEY, isFirstLaunch, guestModeAtLaunch, canSaveHoldings, GUEST_SAVE_NOTE, GUEST_BANNER, GUEST_CONTINUE } from './src/utils/guestMode';
+import { troyStarters, heldMetalsOf } from './src/utils/troyStarters';
 import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange, starterPicks } from './src/utils/quickPicks';
 import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMovers } from './src/utils/spotNote';
 import { marketLine, marketStatus } from './src/utils/marketHours';
@@ -15027,21 +15028,13 @@ function AppContent() {
                         : <>Your stack analyst. Ask about prices,{'\n'}the ratio or what's moving the market.</>}
                     </Text>
                     <View style={{ marginTop: 24, gap: 10, alignSelf: 'stretch', paddingHorizontal: 16 }}>
-                      {/* A guest's stack and brief aren't on the server, so a guest gets market questions. */}
-                      {(supabaseUser ? [
-                        { label: "Today's Brief", action: 'brief' },
-                        { label: "How's my stack?", action: 'send', text: "How's my stack performing?" },
-                        { label: 'Gold/Silver Ratio', action: 'send', text: 'Analyze my gold-to-silver ratio' },
-                        { label: 'Purchasing Power', action: 'send', text: "What can my stack buy in real terms? Show me purchasing power." },
-                        { label: 'Scan a receipt', action: 'scan' },
-                      ] : [
-                        { label: "What's moving gold today?", action: 'send', text: "What's moving gold today?" },
-                        { label: 'Gold/Silver Ratio', action: 'send', text: 'What is the gold-to-silver ratio telling us right now?' },
-                        { label: 'Silver this week', action: 'send', text: 'How has silver done this week?' },
-                        { label: 'Scan a receipt', action: 'scan' },
-                      ]).map((chip, i) => (
+                      {/* Rotates once a day. A guest's stack and brief aren't on the server, so a guest gets market questions. */}
+                      {troyStarters({
+                        signedIn: !!supabaseUser,
+                        heldMetals: heldMetalsOf({ gold: goldItems, silver: silverItems, platinum: platinumItems, palladium: palladiumItems }),
+                      }).map((chip, i) => (
                         <TouchableOpacity
-                          key={i}
+                          key={chip.label}
                           style={{
                             backgroundColor: 'rgba(212,168,67,0.08)',
                             borderRadius: 16,
