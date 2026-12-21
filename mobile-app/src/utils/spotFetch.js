@@ -158,7 +158,7 @@ export const runSpotFetch = async ({
     const at = clock();
     if (setBackPast({ at: held.landedAt, now: at }) || !keepsLive({ liveAt: held.landedAt, now: at, graceMs })) return false;
     try {
-      apply({ reply: held.reply, savedAt: held.savedAt, source: held.source, landedAt: held.landedAt });
+      apply({ reply: held.reply, savedAt: held.savedAt, source: held.source, quotedAt: held.quotedAt, landedAt: held.landedAt });
     } catch {
       return false;
     }
@@ -199,23 +199,26 @@ export const runSpotFetch = async ({
     // fetch misses, unless a newer one is already held or showing. If the
     // newest fetch already missed, it shows now.
     const source = raw.source || 'live';
+    // When the API last read these prices from a live feed, for the source
+    // line. Null when it never did or didn't say.
+    const quotedAt = typeof raw.quotedAt === 'string' && raw.quotedAt ? raw.quotedAt : null;
     if (!gate.isCurrent(ticket)) {
       if (ticket <= state.shownTicket) return 'stale';
       if (gate.isCurrent(state.missedTicket)) {
         state.held = null;
-        apply({ reply, savedAt, source, landedAt });
+        apply({ reply, savedAt, source, quotedAt, landedAt });
         state.shownTicket = ticket;
         return 'applied';
       }
       if (!state.held || ticket > state.held.ticket) {
-        state.held = { ticket, reply, savedAt, source, landedAt };
+        state.held = { ticket, reply, savedAt, source, quotedAt, landedAt };
       }
       return 'stale';
     }
     // Cleared before apply, so an apply that throws can't let an older held
     // reply show over this newer one's half applied prices.
     state.held = null;
-    apply({ reply, savedAt, source, landedAt });
+    apply({ reply, savedAt, source, quotedAt, landedAt });
     state.shownTicket = ticket;
     return 'applied';
   } catch (error) {

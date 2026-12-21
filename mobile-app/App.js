@@ -55,6 +55,7 @@ import { GUEST_MODE_KEY, SEEN_FIRST_LAUNCH_KEY, isFirstLaunch, guestModeAtLaunch
 import { troyStarters, heldMetalsOf } from './src/utils/troyStarters';
 import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange, starterPicks } from './src/utils/quickPicks';
 import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMovers } from './src/utils/spotNote';
+import { priceSourceLine } from './src/utils/priceSource';
 import { marketLine, marketStatus } from './src/utils/marketHours';
 import { REPORT_FOOTER, mergeKnownSpots, pdfSafe, plColor, reportMoney, reportPct, reportPriceLines, reportReady, reportRows, reportWaiting, savedSpotsKnown } from './src/utils/stackReport';
 import { saveSpotReply, fetchSpotRaw, FOREGROUND_PRICE_FETCH_TIMEOUT_MS } from './src/utils/spotReply';
@@ -2562,6 +2563,11 @@ function AppContent() {
   const [palladiumSpot, setPalladiumSpot] = useState(1740);
   const [priceSource, setPriceSource] = useState('cached');
   const [priceTimestamp, setPriceTimestamp] = useState(null);
+  // When the API last read the prices on screen from a live feed, from the
+  // reply's quotedAt, for the source line under the spot grid
+  // and which feed it came from, kept apart from priceSource, which reads
+  // loading while a refresh is out
+  const [priceQuote, setPriceQuote] = useState({ source: null, quotedAt: null });
   const [spotPricesLive, setSpotPricesLive] = useState(false); // True while the last fetch that landed is recent (see dropStaleLive)
   // True once any spot reply has landed this session. Unlike spotPricesLive it
   // stays on through a run of missed fetches, so the widget still hears Hide
@@ -9176,7 +9182,7 @@ function AppContent() {
       setPriceSource(source);
       priceSourceRef.current = source;
     },
-    apply: ({ reply, savedAt, source, landedAt }) => {
+    apply: ({ reply, savedAt, source, quotedAt, landedAt }) => {
       const { spots, liveMetals, change } = reply;
       if (liveMetals.silver) setSilverSpot(spots.silver);
       if (liveMetals.gold) setGoldSpot(spots.gold);
@@ -9185,6 +9191,7 @@ function AppContent() {
       setPriceSource(source);
       priceSourceRef.current = source;
       setPriceTimestamp(savedAt);
+      setPriceQuote({ source, quotedAt: quotedAt || null });
       setLiveSpotMetals(liveMetals);
       setKnownSpotMetals(prev => mergeKnownSpots(prev, liveMetals));
       // Stamped from when the reply landed, so a reply held behind a newer
@@ -12032,6 +12039,8 @@ function AppContent() {
           // Until a live fetch lands this session, the prices on screen are saved or placeholders, and the note says so
           const effSpotLive = demoData ? true : spotPricesLive;
           const effSpotNote = spotNote({ live: effSpotLive, timestamp: priceTimestamp, now: todayDate });
+          // Once live prices land, one line names the feed and when it answered, as troystack.com does
+          const effSourceLine = demoData ? null : priceSourceLine({ live: effSpotLive, source: priceQuote.source, quotedAt: priceQuote.quotedAt, now: todayDate });
 
           // Metal movers data (fixed grid: Ag top-left, Au top-right, Pt bottom-left, Pd bottom-right)
           const metalMovers = [
@@ -12533,6 +12542,9 @@ function AppContent() {
                     );
                   })}
                 </View>
+                {effSourceLine && (
+                  <Text style={{ color: colors.muted, fontSize: scaledFonts.tiny, marginTop: 8, marginLeft: 4 }}>{effSourceLine}</Text>
+                )}
                 {/* Troy one-liner — Live Spot */}
                 {effLiveMovers.length > 0 && !effMarketsClosed && effSpotLive && (() => {
                   const sorted = [...effLiveMovers].sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));

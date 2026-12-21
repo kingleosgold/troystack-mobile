@@ -354,7 +354,7 @@ test('App.js drops Live on a miss past the grace and stamps each landed reply', 
   const start = src.indexOf('const fetchSpotPrices = (silent = false) => runSpotFetch({');
   const body = src.slice(start, src.indexOf('const onRefreshDashboard', start));
   assert.match(body, /onMiss: \(\) => \{\s*dropStaleLive\(\{ liveAtRef: spotLiveAtRef, now: Date\.now\(\), setLive: setSpotPricesLive \}\);/);
-  assert.match(body, /apply: \(\{ reply, savedAt, source, landedAt \}\) => \{/);
+  assert.match(body, /apply: \(\{ reply, savedAt, source, quotedAt, landedAt \}\) => \{/);
   assert.ok(body.includes('stampLive({ liveAtRef: spotLiveAtRef, landedAt, now: Date.now(), setLive: setSpotPricesLive });'));
   assert.ok(!body.includes('spotLiveAtRef.current = landedAt'));
   // Signing out keeps the market's prices, their stamp and Live.
