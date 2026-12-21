@@ -38,18 +38,31 @@ export const feedName = (source) => {
 
 export const isFridayClose = (source) => typeof source === 'string' && source.includes('(friday-close)');
 
-const ET_DAY = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short',
-});
+// Built on first use, so an engine that can't read the time zone fails
+// inside closeFriday's try and never when this file loads.
+let etDay = null;
+const etDayFormat = () => {
+  if (!etDay) {
+    etDay = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short',
+    });
+  }
+  return etDay;
+};
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // The Friday a close belongs to, read on New York's calendar so a phone far
 // east of New York, or a quote the API stamped on Saturday, still names the
 // Friday. Steps back from the quote's New York date to the Friday on or
-// before it. Returns { year, month (0-11), day }, or null if it can't be read.
+// before it. Returns { year, month (0-11), day }, or null if it can't be read,
+// and then the line is left off rather than guess the date.
 export const closeFriday = (date) => {
   const parts = {};
-  for (const { type, value } of ET_DAY.formatToParts(date)) parts[type] = value;
+  try {
+    for (const { type, value } of etDayFormat().formatToParts(date)) parts[type] = value;
+  } catch {
+    return null;
+  }
   const weekday = WEEKDAYS.indexOf(parts.weekday);
   const year = Number(parts.year);
   const month = Number(parts.month);
