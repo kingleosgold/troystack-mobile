@@ -41,15 +41,15 @@ test('held or unknown sources say Last read and name no feed', () => {
 
 test("a Friday close says so with its date", () => {
   assert.equal(
-    priceSourceLine({ live: true, source: 'yahoo_finance (friday-close)', quotedAt: at(2026, 11, 18, 16, 59), now: NOW }),
+    priceSourceLine({ live: true, source: 'yahoo_finance (friday-close)', quotedAt: '2026-12-18T21:59:00Z', now: NOW }),
     "Front-month futures via Yahoo Finance. Friday's close, Dec 18.",
   );
   assert.equal(
-    priceSourceLine({ live: true, source: 'cached-fallback (friday-close)', quotedAt: at(2026, 11, 18, 16, 59), now: NOW }),
+    priceSourceLine({ live: true, source: 'cached-fallback (friday-close)', quotedAt: '2026-12-18T21:59:00Z', now: NOW }),
     "Friday's close, Dec 18.",
   );
   assert.equal(
-    priceSourceLine({ live: true, source: 'yahoo_finance (friday-close)', quotedAt: at(2025, 11, 19, 16, 59), now: NOW }),
+    priceSourceLine({ live: true, source: 'yahoo_finance (friday-close)', quotedAt: '2025-12-19T21:59:00Z', now: NOW }),
     "Front-month futures via Yahoo Finance. Friday's close, Dec 19, 2025.",
   );
 });
