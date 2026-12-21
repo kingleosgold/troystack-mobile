@@ -98,15 +98,29 @@ test('App.js shows the line under the spot grid from the reply, not the loading 
 
 test("the Friday close date is read in New York, so it never names a Saturday", () => {
   // Friday Dec 18, 4:59 PM ET is Saturday Dec 19 in Sydney or Tokyo.
-  assert.deepEqual(closeFriday(new Date('2026-12-18T21:59:00Z')), { year: 2026, month: 11, day: 18 });
+  assert.deepEqual(closeFriday(new Date('2026-12-18T21:59:00Z')), { year: 2026, month: 11, day: 18, friday: true });
   // A close the API stamped on Saturday or Sunday steps back to Friday.
-  assert.deepEqual(closeFriday(new Date('2026-12-19T15:00:00Z')), { year: 2026, month: 11, day: 18 });
-  assert.deepEqual(closeFriday(new Date('2026-12-21T03:00:00Z')), { year: 2026, month: 11, day: 18 });
+  assert.deepEqual(closeFriday(new Date('2026-12-19T15:00:00Z')), { year: 2026, month: 11, day: 18, friday: true });
+  assert.deepEqual(closeFriday(new Date('2026-12-21T03:00:00Z')), { year: 2026, month: 11, day: 18, friday: true });
   // Across a month and a year.
-  assert.deepEqual(closeFriday(new Date('2027-01-02T15:00:00Z')), { year: 2027, month: 0, day: 1 });
-  assert.deepEqual(closeFriday(new Date('2026-01-03T15:00:00Z')), { year: 2026, month: 0, day: 2 });
+  assert.deepEqual(closeFriday(new Date('2027-01-02T15:00:00Z')), { year: 2027, month: 0, day: 1, friday: true });
+  assert.deepEqual(closeFriday(new Date('2026-01-03T15:00:00Z')), { year: 2026, month: 0, day: 2, friday: true });
   assert.equal(
     priceSourceLine({ live: true, source: 'yahoo_finance (friday-close)', quotedAt: '2026-12-19T15:00:00Z', now: NOW }),
     "Front-month futures via Yahoo Finance. Friday's close, Dec 18.",
   );
+});
+
+test('a close quoted Monday to Thursday keeps its own date and is not called Friday', () => {
+  // Christmas 2026 is a Friday, so the last close may be Thursday Dec 24.
+  assert.equal(
+    priceSourceLine({ live: true, source: 'yahoo_finance (friday-close)', quotedAt: '2026-12-24T18:15:00Z', now: NOW }),
+    'Front-month futures via Yahoo Finance. Last close, Dec 24.',
+  );
+  assert.deepEqual(closeFriday(new Date('2026-12-24T18:15:00Z')), { year: 2026, month: 11, day: 24, friday: false });
+});
+
+test('built-in prices get no line even with a quote time', () => {
+  assert.equal(priceSourceLine({ live: true, source: 'static-fallback', quotedAt: '2026-12-21T13:00:00Z', now: NOW }), null);
+  assert.equal(priceSourceLine({ live: true, source: 'static-fallback (friday-close)', quotedAt: '2026-12-18T21:00:00Z', now: NOW }), null);
 });

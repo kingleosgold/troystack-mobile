@@ -53,8 +53,8 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // The Friday a close belongs to, read on New York's calendar so a phone far
 // east of New York, or a quote the API stamped on Saturday, still names the
-// Friday. Steps back from the quote's New York date to the Friday on or
-// before it. Returns { year, month (0-11), day }, or null if it can't be read,
+// Friday. A Saturday or Sunday quote steps back to that Friday. Returns
+// { year, month (0-11), day, friday }, or null if it can't be read,
 // and then the line is left off rather than guess the date.
 export const closeFriday = (date) => {
   const parts = {};
@@ -68,9 +68,14 @@ export const closeFriday = (date) => {
   const month = Number(parts.month);
   const day = Number(parts.day);
   if (weekday < 0 || !year || !month || !day) return null;
-  const back = (weekday - 5 + 7) % 7;
-  const friday = new Date(Date.UTC(year, month - 1, day - back));
-  return { year: friday.getUTCFullYear(), month: friday.getUTCMonth(), day: friday.getUTCDate() };
+  // Only a Saturday or Sunday quote steps back. A close read Monday to
+  // Thursday (a Friday market holiday, say) keeps its own date and isn't
+  // called Friday's.
+  const back = weekday === 6 ? 1 : weekday === 0 ? 2 : 0;
+  const close = new Date(Date.UTC(year, month - 1, day - back));
+  return {
+    year: close.getUTCFullYear(), month: close.getUTCMonth(), day: close.getUTCDate(), friday: weekday === 5 || back > 0,
+  };
 };
 
 // "today at 6:41 AM" reads as "6:41 AM" after "Updated", other days keep the date.
@@ -85,6 +90,8 @@ const updatedWhen = (date, now) => {
 // screen's saved-prices note speaks for the prices.
 export const priceSourceLine = ({ live, source, quotedAt, now = new Date() }) => {
   if (!live) return null;
+  // Built-in prices were never read from a feed, whatever time comes with them.
+  if (typeof source === 'string' && source.trim().startsWith('static-fallback')) return null;
   const date = readQuotedAt(quotedAt);
   if (!date) return null;
   const feed = feedName(source);
@@ -92,7 +99,7 @@ export const priceSourceLine = ({ live, source, quotedAt, now = new Date() }) =>
     const friday = closeFriday(date);
     if (!friday) return null;
     const year = friday.year === now.getFullYear() ? '' : `, ${friday.year}`;
-    const close = `Friday's close, ${MONTHS[friday.month]} ${friday.day}${year}.`;
+    const close = `${friday.friday ? "Friday's close" : 'Last close'}, ${MONTHS[friday.month]} ${friday.day}${year}.`;
     return feed ? `${feed}. ${close}` : close;
   }
   const when = updatedWhen(date, now);
