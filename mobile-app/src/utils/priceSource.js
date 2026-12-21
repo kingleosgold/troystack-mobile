@@ -8,7 +8,7 @@
 // API's built-in prices), so it gets no line. A known feed is named. Prices
 // the API held after every feed missed, or a feed this file doesn't know,
 // say "Last read" with the time and name no feed. A weekend's Friday close
-// says so with its date. Times are in the phone's own time zone, like the
+// says so with its date, read on New York's calendar. Times are in the phone's own time zone, like the
 // rest of the app's spot notes.
 // Nothing here imports React Native, so it runs under `node --test`.
 
@@ -38,6 +38,28 @@ export const feedName = (source) => {
 
 export const isFridayClose = (source) => typeof source === 'string' && source.includes('(friday-close)');
 
+const ET_DAY = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short',
+});
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// The Friday a close belongs to, read on New York's calendar so a phone far
+// east of New York, or a quote the API stamped on Saturday, still names the
+// Friday. Steps back from the quote's New York date to the Friday on or
+// before it. Returns { year, month (0-11), day }, or null if it can't be read.
+export const closeFriday = (date) => {
+  const parts = {};
+  for (const { type, value } of ET_DAY.formatToParts(date)) parts[type] = value;
+  const weekday = WEEKDAYS.indexOf(parts.weekday);
+  const year = Number(parts.year);
+  const month = Number(parts.month);
+  const day = Number(parts.day);
+  if (weekday < 0 || !year || !month || !day) return null;
+  const back = (weekday - 5 + 7) % 7;
+  const friday = new Date(Date.UTC(year, month - 1, day - back));
+  return { year: friday.getUTCFullYear(), month: friday.getUTCMonth(), day: friday.getUTCDate() };
+};
+
 // "today at 6:41 AM" reads as "6:41 AM" after "Updated", other days keep the date.
 const updatedWhen = (date, now) => {
   const when = savedWhen(date.toISOString(), now);
@@ -54,8 +76,10 @@ export const priceSourceLine = ({ live, source, quotedAt, now = new Date() }) =>
   if (!date) return null;
   const feed = feedName(source);
   if (isFridayClose(source)) {
-    const year = date.getFullYear() === now.getFullYear() ? '' : `, ${date.getFullYear()}`;
-    const close = `Friday's close, ${MONTHS[date.getMonth()]} ${date.getDate()}${year}.`;
+    const friday = closeFriday(date);
+    if (!friday) return null;
+    const year = friday.year === now.getFullYear() ? '' : `, ${friday.year}`;
+    const close = `Friday's close, ${MONTHS[friday.month]} ${friday.day}${year}.`;
     return feed ? `${feed}. ${close}` : close;
   }
   const when = updatedWhen(date, now);
