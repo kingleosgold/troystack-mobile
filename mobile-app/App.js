@@ -58,6 +58,7 @@ import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMover
 import { priceSourceLine } from './src/utils/priceSource';
 import { marketLine, marketStatus } from './src/utils/marketHours';
 import { REPORT_FOOTER, mergeKnownSpots, pdfSafe, plColor, reportMoney, reportPct, reportPriceLines, reportReady, reportRows, reportWaiting, savedSpotsKnown } from './src/utils/stackReport';
+import { SHARE_MODE_KEY, shareModeFrom, shareCardRows, shareHeadline, shareRowRight, shareRowSub, shareSpotLabel, shareCardDate } from './src/utils/shareCard';
 import { saveSpotReply, fetchSpotRaw, FOREGROUND_PRICE_FETCH_TIMEOUT_MS } from './src/utils/spotReply';
 import { runSpotFetch, dropStaleLive, stampLive } from './src/utils/spotFetch';
 import { todaysUnitValue, offersTodaysValue, applyTodaysValue, formAfterTodaysValueChange, localDateString } from './src/utils/todaysValue';
@@ -2967,6 +2968,20 @@ function AppContent() {
   // Share My Stack
   const shareViewRef = useRef(null);
   const [isGeneratingShare, setIsGeneratingShare] = useState(false);
+  // Holds a second tap while the first capture runs, since state lags a tap
+  const shareBusyRef = useRef(false);
+  // 'values' shows dollars on the card, 'ounces' leaves them off
+  const [shareMode, setShareMode] = useState('values');
+  useEffect(() => {
+    AsyncStorage.getItem(SHARE_MODE_KEY)
+      .then((v) => setShareMode(shareModeFrom(v)))
+      .catch(() => {});
+  }, []);
+  const chooseShareMode = (mode) => {
+    const next = shareModeFrom(mode);
+    setShareMode(next);
+    AsyncStorage.setItem(SHARE_MODE_KEY, next).catch(() => {});
+  };
 
   // Today Tab - AI Daily Brief
   const [dailyBrief, setDailyBrief] = useState(null); // { brief_text, date }
@@ -11408,6 +11423,13 @@ function AppContent() {
   // SHARE MY STACK
   // ============================================
   const shareMyStack = async () => {
+    if (shareBusyRef.current) return;
+    const shareItems = { gold: goldItems, silver: silverItems, platinum: platinumItems, palladium: palladiumItems };
+    if (!reportReady({ items: shareItems, knownMetals: knownSpotMetals })) {
+      Alert.alert('Prices Loading', reportWaiting({ items: shareItems, knownMetals: knownSpotMetals, subject: 'the card' }));
+      return;
+    }
+    shareBusyRef.current = true;
     try {
       if (!shareViewRef.current) {
         Alert.alert('Error', 'Unable to generate share image');
@@ -11430,12 +11452,13 @@ function AppContent() {
         UTI: 'public.png',
       });
 
-      setIsGeneratingShare(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (error) {
       if (__DEV__) console.error('Share My Stack error:', error);
-      setIsGeneratingShare(false);
       Alert.alert('Share Failed', error.message || 'Could not generate share image.');
+    } finally {
+      shareBusyRef.current = false;
+      setIsGeneratingShare(false);
     }
   };
 
@@ -14241,14 +14264,13 @@ function AppContent() {
                 {/* Share My Stack */}
                 <View onLayout={(e) => { sectionOffsets.current['shareMyStack'] = e.nativeEvent.layout.y; }}>
                 {(silverItems.length > 0 || goldItems.length > 0 || platinumItems.length > 0 || palladiumItems.length > 0) && (() => {
-                  const shareMetals = [
-                    { label: 'Gold', symbol: 'Au', ozt: totalGoldOzt, spot: goldSpot, color: '#D4A843', decimals: 3, value: totalGoldOzt * goldSpot },
-                    { label: 'Silver', symbol: 'Ag', ozt: totalSilverOzt, spot: silverSpot, color: '#9ca3af', decimals: 2, value: totalSilverOzt * silverSpot },
-                    { label: 'Platinum', symbol: 'Pt', ozt: totalPlatinumOzt, spot: platinumSpot, color: '#7BB3D4', decimals: 3, value: totalPlatinumOzt * platinumSpot },
-                    { label: 'Palladium', symbol: 'Pd', ozt: totalPalladiumOzt, spot: palladiumSpot, color: '#6BBF8A', decimals: 3, value: totalPalladiumOzt * palladiumSpot },
-                  ].filter(m => m.ozt > 0);
+                  const shareRows = shareCardRows({
+                    ozt: { gold: totalGoldOzt, silver: totalSilverOzt, platinum: totalPlatinumOzt, palladium: totalPalladiumOzt },
+                    spots: { gold: goldSpot, silver: silverSpot, platinum: platinumSpot, palladium: palladiumSpot },
+                  });
+                  const headline = shareHeadline({ mode: shareMode, rows: shareRows });
                   return (
-                    <View style={{ position: 'relative' }}>
+                    <View style={{ position: 'relative', marginBottom: 16 }}>
                       <ViewShot
                         ref={shareViewRef}
                         options={{ format: 'png', quality: 1.0, result: 'tmpfile' }}
@@ -14263,33 +14285,33 @@ function AppContent() {
                             <View style={{ alignItems: 'center', marginBottom: 12 }}>
                               <Image source={require('./assets/troy-coin.png')} style={{ width: 44, height: 44, marginBottom: 8 }} />
                               <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700', letterSpacing: 3, textTransform: 'uppercase' }}>My Stack</Text>
+                              <Text style={{ color: '#71717a', fontSize: 11, marginTop: 4 }}>{shareCardDate()}</Text>
                             </View>
-                            <Text style={{ color: '#ffffff', fontSize: 36, fontWeight: '700', textAlign: 'center', marginBottom: 8 }}>${formatCurrency(totalMeltValue, 0)}</Text>
+                            {headline ? (
+                              <Text style={{ color: '#ffffff', fontSize: 36, fontWeight: '700', textAlign: 'center', marginBottom: 8 }}>{headline}</Text>
+                            ) : null}
                             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginBottom: 16 }}>
-                              {shareMetals.map(m => (
+                              {shareRows.map(m => (
                                 <View key={m.label} style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: m.color }} />
                               ))}
                             </View>
                             <View style={{ height: 1, backgroundColor: 'rgba(212,168,67,0.4)', marginBottom: 16 }} />
-                            {shareMetals.map(m => {
-                              const pct = totalMeltValue > 0 ? ((m.value / totalMeltValue) * 100).toFixed(0) : '0';
-                              return (
-                                <View key={m.label} style={{ marginBottom: 12 }}>
-                                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: m.color }} />
-                                      <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '600' }}>{m.label}</Text>
-                                    </View>
-                                    <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '700' }}>${formatCurrency(m.value, 0)}</Text>
+                            {shareRows.map(m => (
+                              <View key={m.label} style={{ marginBottom: 12 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: m.color }} />
+                                    <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '600' }}>{m.label}</Text>
                                   </View>
-                                  <Text style={{ color: '#71717a', fontSize: 12, marginLeft: 18, marginTop: 2 }}>{formatOunces(m.ozt, m.decimals)} oz · {pct}%</Text>
+                                  <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '700' }}>{shareRowRight({ mode: shareMode, row: m })}</Text>
                                 </View>
-                              );
-                            })}
+                                <Text style={{ color: '#71717a', fontSize: 12, marginLeft: 18, marginTop: 2 }}>{shareRowSub({ mode: shareMode, row: m })}</Text>
+                              </View>
+                            ))}
                             <View style={{ height: 1, backgroundColor: 'rgba(212,168,67,0.4)', marginTop: 4, marginBottom: 12 }} />
                             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginBottom: 16 }}>
-                              {shareMetals.map(m => (
-                                <Text key={m.symbol} style={{ color: '#71717a', fontSize: 12, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }}>{m.symbol} ${m.symbol === 'Ag' ? m.spot.toFixed(2) : m.spot.toFixed(0)}</Text>
+                              {shareRows.map(m => (
+                                <Text key={m.symbol} style={{ color: '#71717a', fontSize: 12, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }}>{shareSpotLabel(m)}</Text>
                               ))}
                             </View>
                             <View style={{ alignItems: 'center' }}>
@@ -14299,6 +14321,22 @@ function AppContent() {
                           </View>
                         </View>
                       </ViewShot>
+                      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 10 }}>
+                        {[{ mode: 'values', label: 'Show values' }, { mode: 'ounces', label: 'Ounces only' }].map(opt => {
+                          const on = shareMode === opt.mode;
+                          return (
+                            <TouchableOpacity
+                              key={opt.mode}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: on }}
+                              onPress={() => { Haptics.selectionAsync(); chooseShareMode(opt.mode); }}
+                              style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: on ? colors.gold : colors.border, backgroundColor: on ? 'rgba(212,168,67,0.12)' : 'transparent' }}
+                            >
+                              <Text style={{ color: on ? colors.gold : colors.muted, fontSize: scaledFonts.small, fontWeight: '600' }}>{opt.label}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
                       <TouchableOpacity
                         style={{
                           position: 'absolute',
@@ -14312,15 +14350,22 @@ function AppContent() {
                           alignItems: 'center',
                           justifyContent: 'center',
                         }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Share my stack"
+                        disabled={isGeneratingShare}
                         onPress={() => {
                           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                           shareMyStack();
                         }}
                       >
-                        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                          <Path d="M12 2L12 16M12 2L8 6M12 2L16 6" stroke="#D4A843" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                          <Path d="M4 14V18C4 19.1 4.9 20 6 20H18C19.1 20 20 19.1 20 18V14" stroke="#D4A843" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                        </Svg>
+                        {isGeneratingShare ? (
+                          <ActivityIndicator size="small" color="#D4A843" />
+                        ) : (
+                          <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                            <Path d="M12 2L12 16M12 2L8 6M12 2L16 6" stroke="#D4A843" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                            <Path d="M4 14V18C4 19.1 4.9 20 6 20H18C19.1 20 20 19.1 20 18V14" stroke="#D4A843" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                          </Svg>
+                        )}
                       </TouchableOpacity>
                     </View>
                   );
