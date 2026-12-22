@@ -70,8 +70,21 @@ export const shareRowSub = ({ mode, row }) =>
   (mode === 'ounces' ? `${row.pct} of value` : `${shareOunces(row.ozt, row.decimals)} oz \u00B7 ${row.pct}`);
 
 // The spot line at the foot of the card, as "Au $4,512" or "Ag $72.45".
-export const shareSpotLabel = (row) =>
-  `${row.symbol} ${reportMoney(row.spot, { cents: row.metal === 'silver' })}`;
+// Ounces only has none, since ounces times spot gives the stack's worth.
+export const shareSpotLabel = ({ mode, row }) =>
+  (mode === 'ounces' ? null : `${row.symbol} ${reportMoney(row.spot, { cents: row.metal === 'silver' })}`);
+
+// Every word the card shows, top to bottom, so a test can read the whole
+// image's text in either mode.
+export const shareCardTexts = ({ mode, rows, date }) => [
+  'My Stack',
+  date,
+  shareHeadline({ mode, rows }),
+  ...rows.flatMap((row) => [row.label, shareRowRight({ mode, row }), shareRowSub({ mode, row })]),
+  ...rows.map((row) => shareSpotLabel({ mode, row })),
+  'troystack.com',
+  'Tracked with TroyStack',
+].filter((t) => t != null && t !== '');
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

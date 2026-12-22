@@ -14,6 +14,7 @@ import {
   shareRowSub,
   shareSpotLabel,
   shareCardDate,
+  shareCardTexts,
 } from './shareCard.js';
 import { reportWaiting } from './stackReport.js';
 
@@ -69,8 +70,19 @@ test('values mode shows dollars, ounces mode leaves every dollar off', () => {
 
 test('spot labels keep cents only for silver', () => {
   const rows = shareCardRows({ ozt: { gold: 1, silver: 1 }, spots });
-  assert.equal(shareSpotLabel(rows[0]), 'Au $4,512');
-  assert.equal(shareSpotLabel(rows[1]), 'Ag $72.46');
+  assert.equal(shareSpotLabel({ mode: 'values', row: rows[0] }), 'Au $4,512');
+  assert.equal(shareSpotLabel({ mode: 'values', row: rows[1] }), 'Ag $72.46');
+  assert.equal(shareSpotLabel({ mode: 'ounces', row: rows[0] }), null);
+});
+
+test('nothing on the Ounces only card carries a dollar figure', () => {
+  const rows = shareCardRows({ ozt: { gold: 1.5, silver: 1000, platinum: 2, palladium: 0.5 }, spots });
+  const ounces = shareCardTexts({ mode: 'ounces', rows, date: 'Dec 22, 2026' });
+  assert.ok(ounces.length > 8);
+  ounces.forEach((t) => assert.ok(!t.includes('$'), t));
+  const values = shareCardTexts({ mode: 'values', rows, date: 'Dec 22, 2026' });
+  assert.ok(values.includes('Au $4,512'));
+  assert.ok(values.includes('Dec 22, 2026'));
 });
 
 test('the card is dated on the phone calendar', () => {
@@ -94,4 +106,6 @@ test('App.js gates the share on fetched prices and wires the mode', () => {
   assert.ok(body.includes('shareBusyRef.current'));
   assert.ok(src.includes('shareHeadline({ mode: shareMode, rows: shareRows })'));
   assert.ok(src.includes('AsyncStorage.setItem(SHARE_MODE_KEY, next)'));
+  assert.ok(src.includes("{shareMode !== 'ounces' ? ("));
+  assert.ok(body.includes('setShareDate(new Date())'));
 });

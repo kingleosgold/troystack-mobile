@@ -2972,6 +2972,9 @@ function AppContent() {
   const shareBusyRef = useRef(false);
   // 'values' shows dollars on the card, 'ounces' leaves them off
   const [shareMode, setShareMode] = useState('values');
+  // The day on the card, refreshed right before each capture so a screen
+  // left open past midnight doesn't share yesterday's date
+  const [shareDate, setShareDate] = useState(() => new Date());
   useEffect(() => {
     AsyncStorage.getItem(SHARE_MODE_KEY)
       .then((v) => setShareMode(shareModeFrom(v)))
@@ -11437,6 +11440,7 @@ function AppContent() {
       }
 
       setIsGeneratingShare(true);
+      setShareDate(new Date());
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
       // Brief delay to ensure view is rendered
@@ -14285,7 +14289,7 @@ function AppContent() {
                             <View style={{ alignItems: 'center', marginBottom: 12 }}>
                               <Image source={require('./assets/troy-coin.png')} style={{ width: 44, height: 44, marginBottom: 8 }} />
                               <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700', letterSpacing: 3, textTransform: 'uppercase' }}>My Stack</Text>
-                              <Text style={{ color: '#71717a', fontSize: 11, marginTop: 4 }}>{shareCardDate()}</Text>
+                              <Text style={{ color: '#71717a', fontSize: 11, marginTop: 4 }}>{shareCardDate(shareDate)}</Text>
                             </View>
                             {headline ? (
                               <Text style={{ color: '#ffffff', fontSize: 36, fontWeight: '700', textAlign: 'center', marginBottom: 8 }}>{headline}</Text>
@@ -14309,11 +14313,13 @@ function AppContent() {
                               </View>
                             ))}
                             <View style={{ height: 1, backgroundColor: 'rgba(212,168,67,0.4)', marginTop: 4, marginBottom: 12 }} />
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginBottom: 16 }}>
-                              {shareRows.map(m => (
-                                <Text key={m.symbol} style={{ color: '#71717a', fontSize: 12, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }}>{shareSpotLabel(m)}</Text>
-                              ))}
-                            </View>
+                            {shareMode !== 'ounces' ? (
+                              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginBottom: 16 }}>
+                                {shareRows.map(m => (
+                                  <Text key={m.symbol} style={{ color: '#71717a', fontSize: 12, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }}>{shareSpotLabel({ mode: shareMode, row: m })}</Text>
+                                ))}
+                              </View>
+                            ) : null}
                             <View style={{ alignItems: 'center' }}>
                               <Text style={{ color: '#D4A843', fontSize: 14, fontWeight: '700', marginBottom: 2 }}>troystack.com</Text>
                               <Text style={{ color: '#52525b', fontSize: 11 }}>Tracked with TroyStack</Text>
