@@ -83,15 +83,17 @@ export const reportReady = ({ items, knownMetals }) =>
   heldMetals(items).every((m) => !!knownMetals?.[m]);
 
 // What the alert says while the ledger waits, naming the held metals with
-// no fetched price yet, as "Palladium's price hasn't loaded yet".
-export const reportWaiting = ({ items, knownMetals }) => {
+// no fetched price yet, as "Palladium's price hasn't loaded yet". `subject`
+// names what would show the placeholder, the ledger unless another caller,
+// like the share card, says otherwise.
+export const reportWaiting = ({ items, knownMetals, subject = 'the ledger' }) => {
   const missing = heldMetals(items).filter((m) => !knownMetals?.[m]).map((m) => NAMES[m]);
   if (missing.length === 0) return null;
   const list = missing.length === 1
     ? missing[0]
     : `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}`;
   const verb = missing.length === 1 ? "price hasn't" : "prices haven't";
-  return `The ${list} ${verb} loaded yet, so the ledger would show a placeholder value. Try again once prices load.`;
+  return `The ${list} ${verb} loaded yet, so ${subject} would show a placeholder value. Try again once prices load.`;
 };
 
 // Whether a P/L reads as a gain, a loss or even once rounded to `digits`, so
