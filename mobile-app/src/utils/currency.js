@@ -5,9 +5,10 @@
 // such as "About €41,200 at the ECB rate of Dec 22".
 //
 // The rate is the European Central Bank's daily reference rate, read from
-// Frankfurter (api.frankfurter.app), which needs no key. The app asks it only
+// Frankfurter (api.frankfurter.dev), which needs no key. The app asks it only
 // after a stacker picks a currency, and the ask carries the currency code and
-// nothing from the stack. Costs and gains aren't converted, since converting
+// nothing from the stack, though Frankfurter sees the phone's IP address as
+// any website would. Costs and gains aren't converted, since converting
 // a past cost at today's rate would show a gain or loss that never happened.
 // Nothing here imports React Native, so it runs under `node --test`.
 
@@ -43,7 +44,7 @@ export const RATE_MAX_AGE_DAYS = 7;
 // A held rate is asked for again after this long.
 export const RATE_REFRESH_MS = 6 * 60 * 60 * 1000;
 
-export const rateUrl = (code) => `https://api.frankfurter.app/latest?from=USD&to=${encodeURIComponent(code)}`;
+export const rateUrl = (code) => `https://api.frankfurter.dev/v1/latest?base=USD&symbols=${encodeURIComponent(code)}`;
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 

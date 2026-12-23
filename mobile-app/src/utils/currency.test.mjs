@@ -88,7 +88,7 @@ test('convertedLine names the rate day, and shows nothing it cannot back', () =>
 });
 
 test('rateUrl asks for one code against the dollar', () => {
-  assert.equal(rateUrl('EUR'), 'https://api.frankfurter.app/latest?from=USD&to=EUR');
+  assert.equal(rateUrl('EUR'), 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR');
 });
 
 test('App.js wires the choice, the fetch and the Today line', () => {

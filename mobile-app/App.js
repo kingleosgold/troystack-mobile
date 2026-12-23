@@ -2534,6 +2534,7 @@ function AppContent() {
   const [displayCurrency, setDisplayCurrency] = useState(null);
   const [fxRate, setFxRate] = useState(null);
   const fxAskRef = useRef(0);
+  const fxPickedRef = useRef(false); // a pick made before the launch read lands wins
 
   // Derive actual theme from preference
   const isDarkMode = themePreference === 'system'
@@ -3211,10 +3212,10 @@ function AppContent() {
           AsyncStorage.getItem(RATE_KEY),
         ]);
         const code = readCurrency(savedCode);
-        if (!live || !code) return;
-        setDisplayCurrency((cur) => cur ?? code);
+        if (!live || !code || fxPickedRef.current) return;
+        setDisplayCurrency(code);
         const held = readHeldRate(savedRate, code);
-        if (held) setFxRate((cur) => cur ?? held);
+        if (held) setFxRate(held);
       } catch (error) {
         if (__DEV__) console.error('Failed to load display currency:', error);
       }
@@ -3250,6 +3251,9 @@ function AppContent() {
 
   const changeDisplayCurrency = (code) => {
     const next = readCurrency(code);
+    fxPickedRef.current = true;
+    // The same chip again changes nothing, and keeps an ask in flight
+    if (next === displayCurrency) return;
     fxAskRef.current += 1;
     setDisplayCurrency(next);
     setFxRate((cur) => (cur && next && cur.code === next ? cur : null));
@@ -15671,7 +15675,7 @@ function AppContent() {
                 })}
               </View>
               <Text style={{ color: isDarkMode ? '#8e8e93' : '#6d6d72', fontSize: scaledFonts.small, marginTop: 8, marginLeft: 16, marginRight: 16, lineHeight: 18 }}>
-                Today adds your stack's value in this currency at the European Central Bank's daily rate, from frankfurter.app. Only the currency code is sent. Prices, costs and gains stay in US dollars.
+                Today adds your stack's value in this currency at the European Central Bank's daily rate, from frankfurter.dev. Nothing from your stack is sent. Prices, costs and gains stay in US dollars.
               </Text>
             </ScrollView>
           </SafeAreaView>
@@ -16913,7 +16917,7 @@ function AppContent() {
           <Text style={[styles.cardTitle, { color: colors.text, fontSize: scaledFonts.medium }]}>Settings</Text>
           <Text style={[styles.privacyItem, { color: colors.text, fontSize: scaledFonts.small }]}>{'\u2022'} Notifications: Toggle Your Daily Brief, price alerts, breaking news</Text>
           <Text style={[styles.privacyItem, { color: colors.text, fontSize: scaledFonts.small }]}>{'\u2022'} Appearance: Light, dark, or auto theme</Text>
-          <Text style={[styles.privacyItem, { color: colors.text, fontSize: scaledFonts.small }]}>{'\u2022'} Display: Show your stack's value in a second currency on Today</Text>
+          <Text style={[styles.privacyItem, { color: colors.text, fontSize: scaledFonts.small }]}>{'\u2022'} Display: Show your stack's value in a second currency on Today. Picking one fetches the daily exchange rate from frankfurter.dev, and nothing from your stack is sent</Text>
           <Text style={[styles.privacyItem, { color: colors.text, fontSize: scaledFonts.small }]}>{'\u2022'} Export & Backup: Backup, restore, or export CSV</Text>
         </View>
 
