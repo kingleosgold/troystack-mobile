@@ -85,6 +85,7 @@ import { cloudMissAlert, cloudMissDue } from './src/utils/cloudMiss';
 import { pendingWrites, sendAllWithin, settleWithin, HOLDING_WRITES_WAIT_MS, SYNC_UPLOAD_WAIT_MS } from './src/utils/pendingWrites';
 import { knownRows } from './src/utils/knownRows';
 import { openDealerLink, onceUntilDismissed, DEALER_LINK_FAILED } from './src/utils/dealerLink';
+import { CURRENCIES, CURRENCY_KEY, RATE_KEY, readCurrency, readHeldRate, readRateReply, rateDue, rateUrl, convertedLine } from './src/utils/currency';
 import PieChart from './src/components/PieChart';
 import ProgressBar from './src/components/ProgressBar';
 import FloatingInput from './src/components/FloatingInput';
@@ -2529,6 +2530,10 @@ function AppContent() {
   const [themePreference, setThemePreference] = useState('dark'); // 'dark', 'light', 'system'
   const [largeText, setLargeText] = useState(false); // Accessibility: increase font sizes
   const [hideWidgetValues, setHideWidgetValues] = useState(false); // Widget: hide dollar amounts
+  // A second currency for Today's total (src/utils/currency.js). null is dollars only.
+  const [displayCurrency, setDisplayCurrency] = useState(null);
+  const [fxRate, setFxRate] = useState(null);
+  const fxAskRef = useRef(0);
 
   // Derive actual theme from preference
   const isDarkMode = themePreference === 'system'
@@ -3196,6 +3201,62 @@ function AppContent() {
     }
   };
 
+  // The second currency's choice and its last rate, read once at launch
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const [savedCode, savedRate] = await Promise.all([
+          AsyncStorage.getItem(CURRENCY_KEY),
+          AsyncStorage.getItem(RATE_KEY),
+        ]);
+        const code = readCurrency(savedCode);
+        if (!live || !code) return;
+        setDisplayCurrency((cur) => cur ?? code);
+        const held = readHeldRate(savedRate, code);
+        if (held) setFxRate((cur) => cur ?? held);
+      } catch (error) {
+        if (__DEV__) console.error('Failed to load display currency:', error);
+      }
+    })();
+    return () => { live = false; };
+  }, []);
+
+  // Ask for the chosen currency's rate when none is held or it's due, checked
+  // again each time spot prices come in. Only the currency code is sent.
+  useEffect(() => {
+    if (!displayCurrency || !rateDue(fxRate, displayCurrency, Date.now())) return;
+    const ask = ++fxAskRef.current;
+    const code = displayCurrency;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    (async () => {
+      try {
+        const res = await fetch(rateUrl(code), { signal: controller.signal });
+        if (!res.ok) return;
+        const held = readRateReply(await res.json(), code, Date.now());
+        // A newer ask or another pick since this one started wins
+        if (!held || ask !== fxAskRef.current) return;
+        setFxRate(held);
+        AsyncStorage.setItem(RATE_KEY, JSON.stringify(held)).catch(() => {});
+      } catch (error) {
+        if (__DEV__) console.log('Exchange rate fetch failed:', error?.message);
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [displayCurrency, priceTimestamp]);
+
+  const changeDisplayCurrency = (code) => {
+    const next = readCurrency(code);
+    fxAskRef.current += 1;
+    setDisplayCurrency(next);
+    setFxRate((cur) => (cur && next && cur.code === next ? cur : null));
+    (next ? AsyncStorage.setItem(CURRENCY_KEY, next) : AsyncStorage.multiRemove([CURRENCY_KEY, RATE_KEY]))
+      .catch((error) => { if (__DEV__) console.error('Failed to save display currency:', error); });
+  };
+
   // Toggle large text accessibility setting
   const toggleLargeText = async (enabled) => {
     setLargeText(enabled);
@@ -3332,6 +3393,9 @@ function AppContent() {
       setThemePreference('dark');
       setLargeText(false);
       setHideWidgetValues(false);
+      fxAskRef.current += 1;
+      setDisplayCurrency(null);
+      setFxRate(null);
       setSpotChangeDisplayMode('percent');
     }
   };
@@ -12221,6 +12285,14 @@ function AppContent() {
                 ) : (
                 <>
                 <Text style={{ color: colors.text, fontSize: scaledFonts.huge, fontWeight: '700', marginBottom: 2 }}>${formatCurrency(effTotalMeltValue, 0)}</Text>
+                {(() => {
+                  // The total in the stacker's second currency, never on
+                  // screenshot mode's sample stack
+                  const line = demoData ? null : convertedLine(effTotalMeltValue, fxRate, Date.now());
+                  return line ? (
+                    <Text style={{ color: colors.muted, fontSize: scaledFonts.small, marginBottom: 4 }}>{line}</Text>
+                  ) : null;
+                })()}
                 {effValueNote && (
                   <Text style={{ color: colors.muted, fontSize: scaledFonts.small, marginBottom: 6 }}>{effValueNote}</Text>
                 )}
@@ -15568,6 +15640,39 @@ function AppContent() {
                   </View>
                 );
               })()}
+
+              {/* Second currency for Today's total */}
+              <Text style={{ color: isDarkMode ? '#8e8e93' : '#6d6d72', fontSize: scaledFonts.small, marginTop: 28, marginBottom: 8, marginLeft: 16, textTransform: 'uppercase', letterSpacing: 0.5 }}>Also show value in</Text>
+              <View style={{ backgroundColor: isDarkMode ? '#1c1c1e' : '#ffffff', borderRadius: 10, padding: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {[{ code: null, label: 'Off' }, ...CURRENCIES.map((c) => ({ code: c.code, label: c.code }))].map((option) => {
+                  const picked = displayCurrency === option.code;
+                  return (
+                    <TouchableOpacity
+                      key={option.code || 'off'}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: picked }}
+                      accessibilityLabel={option.code ? CURRENCIES.find((c) => c.code === option.code).name : 'US dollars only'}
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        changeDisplayCurrency(option.code);
+                      }}
+                      style={{
+                        paddingVertical: 8,
+                        paddingHorizontal: 12,
+                        borderRadius: 16,
+                        borderWidth: 1,
+                        borderColor: picked ? '#C9A84C' : (isDarkMode ? '#38383a' : '#c6c6c8'),
+                        backgroundColor: picked ? 'rgba(201,168,76,0.15)' : 'transparent',
+                      }}
+                    >
+                      <Text style={{ color: picked ? '#C9A84C' : colors.text, fontSize: scaledFonts.small, fontWeight: picked ? '600' : '400' }}>{option.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={{ color: isDarkMode ? '#8e8e93' : '#6d6d72', fontSize: scaledFonts.small, marginTop: 8, marginLeft: 16, marginRight: 16, lineHeight: 18 }}>
+                Today adds your stack's value in this currency at the European Central Bank's daily rate, from frankfurter.app. Only the currency code is sent. Prices, costs and gains stay in US dollars.
+              </Text>
             </ScrollView>
           </SafeAreaView>
         </View>
@@ -16808,6 +16913,7 @@ function AppContent() {
           <Text style={[styles.cardTitle, { color: colors.text, fontSize: scaledFonts.medium }]}>Settings</Text>
           <Text style={[styles.privacyItem, { color: colors.text, fontSize: scaledFonts.small }]}>{'\u2022'} Notifications: Toggle Your Daily Brief, price alerts, breaking news</Text>
           <Text style={[styles.privacyItem, { color: colors.text, fontSize: scaledFonts.small }]}>{'\u2022'} Appearance: Light, dark, or auto theme</Text>
+          <Text style={[styles.privacyItem, { color: colors.text, fontSize: scaledFonts.small }]}>{'\u2022'} Display: Show your stack's value in a second currency on Today</Text>
           <Text style={[styles.privacyItem, { color: colors.text, fontSize: scaledFonts.small }]}>{'\u2022'} Export & Backup: Backup, restore, or export CSV</Text>
         </View>
 
