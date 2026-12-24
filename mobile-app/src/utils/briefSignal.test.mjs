@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { briefSignal, needsSignalRefresh, signalLabel, signalFetchDue, parsePublished, FRESH_HOURS, SIGNAL_RETRY_MS } from './briefSignal.js';
+import { briefSignal, signalLabel, signalFetchDue, parsePublished, FRESH_HOURS, SIGNAL_RETRY_MS } from './briefSignal.js';
 
 const NOW = Date.UTC(2026, 11, 24, 12, 0, 0);
 const HOUR = 60 * 60 * 1000;
@@ -67,23 +67,15 @@ test('signalLabel names the kind of Signal', () => {
   assert.equal(briefSignal(signal({ title: 'Evening Signal: gold slips' }), NOW).label, 'Evening Signal');
 });
 
-test('needsSignalRefresh is true for nothing held or a stale Signal', () => {
-  assert.equal(needsSignalRefresh(null, NOW), true);
-  assert.equal(needsSignalRefresh(signal({ published_at: at(40 * HOUR) }), NOW), true);
-  assert.equal(needsSignalRefresh(signal(), NOW), false);
-});
-
-test('signalFetchDue waits 15 minutes between asks unless forced', () => {
-  const stale = signal({ published_at: at(40 * HOUR) });
+test('signalFetchDue asks every 15 minutes on a visit and always when forced', () => {
   assert.equal(SIGNAL_RETRY_MS, 15 * 60 * 1000);
-  assert.equal(signalFetchDue(signal(), 0, NOW), false);
-  assert.equal(signalFetchDue(signal(), 0, NOW, true), false);
-  assert.equal(signalFetchDue(null, 0, NOW), true);
-  assert.equal(signalFetchDue(stale, NOW - 60 * 1000, NOW), false);
-  assert.equal(signalFetchDue(stale, NOW - 60 * 1000, NOW, true), true);
-  assert.equal(signalFetchDue(stale, NOW - SIGNAL_RETRY_MS, NOW), true);
-  assert.equal(signalFetchDue(stale, NOW + HOUR, NOW), true);
-  assert.equal(signalFetchDue(stale, undefined, NOW), true);
+  assert.equal(signalFetchDue(0, NOW), true);
+  assert.equal(signalFetchDue(undefined, NOW), true);
+  assert.equal(signalFetchDue(NOW - 60 * 1000, NOW), false);
+  assert.equal(signalFetchDue(NOW - 60 * 1000, NOW, true), true);
+  assert.equal(signalFetchDue(NOW - SIGNAL_RETRY_MS, NOW), true);
+  // A clock set back past the last ask doesn't lock the ask out
+  assert.equal(signalFetchDue(NOW + HOUR, NOW), true);
 });
 
 test('a time with no zone reads as UTC on any phone, a number shows nothing', () => {
@@ -91,6 +83,8 @@ test('a time with no zone reads as UTC on any phone, a number shows nothing', ()
   assert.equal(parsePublished('2026-12-24 06:30:00.123'), Date.UTC(2026, 11, 24, 6, 30, 0, 123));
   assert.equal(parsePublished('2026-12-24T06:30:00+00:00'), Date.UTC(2026, 11, 24, 6, 30));
   assert.equal(parsePublished('2026-12-24T01:30:00-05:00'), Date.UTC(2026, 11, 24, 6, 30));
+  assert.equal(parsePublished('2026-12-24T06:30:00.123456+00:00'), Date.UTC(2026, 11, 24, 6, 30, 0, 123));
+  assert.equal(parsePublished('2026-12-24 06:30:00.123456'), Date.UTC(2026, 11, 24, 6, 30, 0, 123));
   assert.ok(Number.isNaN(parsePublished(NOW)));
   assert.ok(Number.isNaN(parsePublished(null)));
   // 12:30 UTC is half an hour ahead of NOW, inside the skew allowance, wherever the phone is
@@ -104,7 +98,7 @@ test('App.js puts the Signal in every brief card and steps the teaser aside', ()
   assert.match(src, /const todaySignal = briefSignal\(stackSignalDaily\)/);
   assert.equal(src.split('{briefSignalRow}').length - 1, 3);
   assert.match(src, /\{!todaySignal && \(\s*<TouchableOpacity\s*onPress=\{openSignalTab\}/);
-  assert.match(src, /signalFetchDue\(stackSignalDaily, lastSignalAskRef\.current, now, force\)/);
+  assert.match(src, /signalFetchDue\(lastSignalAskRef\.current, now, force\)/);
   assert.match(src, /if \(currentScreen === 'Dashboard'\) refreshTodaySignal\(\);/);
   assert.match(src, /fetchDailyBrief\(\),\s*refreshTodaySignal\(true\),/);
   // In the free card with no brief the row sits after the paywall button closes,
@@ -112,4 +106,7 @@ test('App.js puts the Signal in every brief card and steps the teaser aside', ()
   assert.match(src, /UPGRADE<\/Text>\s*<\/View>\s*<\/TouchableOpacity>\s*\{briefSignalRow\}\s*<\/View>/);
   assert.match(src, /Unlock your daily brief with Gold →<\/Text>\s*<\/TouchableOpacity>\s*\{briefSignalRow\}\s*<\/View>/);
   assert.match(src, /const getDigestType = signalLabel;/);
+  // The Signal tab's fetches never clear a held Signal on a failed answer
+  assert.equal(src.split('if (daily) setStackSignalDaily(daily);').length - 1, 5);
+  assert.doesNotMatch(src, /^\s*setStackSignalDaily\(daily\);/m);
 });

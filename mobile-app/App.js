@@ -6441,7 +6441,8 @@ function AppContent() {
       const articles = articlesRes?.articles || (Array.isArray(articlesRes) ? articlesRes : []);
       const daily = dailyRes?.signal || (dailyRes?.id ? dailyRes : null);
       setStackSignalArticles(articles);
-      setStackSignalDaily(daily);
+      // A failed or empty answer keeps the Signal already held, so Today's card doesn't lose it
+      if (daily) setStackSignalDaily(daily);
     } catch (err) {
       if (__DEV__) console.log('Stack Signal load error:', err.message);
     } finally {
@@ -6458,7 +6459,8 @@ function AppContent() {
       const articles = articlesRes?.articles || (Array.isArray(articlesRes) ? articlesRes : []);
       const daily = dailyRes?.signal || (dailyRes?.id ? dailyRes : null);
       setStackSignalArticles(articles);
-      setStackSignalDaily(daily);
+      // A failed or empty answer keeps the Signal already held, so Today's card doesn't lose it
+      if (daily) setStackSignalDaily(daily);
     } catch (err) {
       if (__DEV__) console.log('Stack Signal data fetch error:', err.message);
     }
@@ -6474,7 +6476,8 @@ function AppContent() {
       const articles = articlesRes?.articles || (Array.isArray(articlesRes) ? articlesRes : []);
       const daily = dailyRes?.signal || (dailyRes?.id ? dailyRes : null);
       setStackSignalArticles(articles);
-      setStackSignalDaily(daily);
+      // A failed or empty answer keeps the Signal already held, so Today's card doesn't lose it
+      if (daily) setStackSignalDaily(daily);
     } catch (err) {
       if (__DEV__) console.log('Stack Signal refresh error:', err.message);
     } finally {
@@ -9628,14 +9631,14 @@ function AppContent() {
     }
   }, [currentScreen, supabaseUser]);
 
-  // Fetch the Stack Signal for Today's brief card and teaser. A held Signal
-  // past its fresh window is asked for again, at most every 15 minutes, so
-  // Today picks up the new one when the app has stayed open overnight. A pull
-  // to refresh passes force and skips the wait.
+  // Fetch the Stack Signal for Today's brief card and teaser. A Today visit
+  // asks at most every 15 minutes, so an app left open overnight picks up the
+  // new Signal. A pull to refresh always asks. A failed ask doesn't start the
+  // wait, so the next visit tries again.
   const lastSignalAskRef = useRef(0);
   const refreshTodaySignal = (force = false) => {
     const now = Date.now();
-    if (!signalFetchDue(stackSignalDaily, lastSignalAskRef.current, now, force)) return Promise.resolve();
+    if (!signalFetchDue(lastSignalAskRef.current, now, force)) return Promise.resolve();
     lastSignalAskRef.current = now;
     logLifecycleEvent('app:dashboard_fetch_signal_start');
     const _t = Date.now();
@@ -9649,8 +9652,10 @@ function AppContent() {
       const daily = res?.signal || (res?.id ? res : null);
       if (daily) setStackSignalDaily(daily);
       const ok = daily !== null;
+      if (!ok) lastSignalAskRef.current = 0;
       logLifecycleEvent('app:dashboard_fetch_signal_end', { ok, durationMs: Date.now() - _t, recordCount: ok ? 1 : 0 });
     }).catch((err) => {
+      lastSignalAskRef.current = 0;
       logLifecycleEvent('app:dashboard_fetch_signal_end', { ok: false, durationMs: Date.now() - _t, error: err?.message || String(err) });
     });
   };
@@ -13135,7 +13140,7 @@ function AppContent() {
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.text, fontSize: scaledFonts.medium, fontWeight: '600' }}>The Stack Signal</Text>
                   <Text style={{ color: colors.muted, fontSize: scaledFonts.small, marginTop: 2 }}>
-                    {stackSignalDaily?.title ? stackSignalDaily.title : 'Daily market synthesis & curated articles'}
+                    {'Daily market synthesis & curated articles'}
                   </Text>
                 </View>
                 <Text style={{ color: colors.gold, fontSize: 18 }}>{'\u203A'}</Text>
