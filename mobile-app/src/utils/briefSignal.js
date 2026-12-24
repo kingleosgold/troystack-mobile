@@ -24,6 +24,16 @@ export const signalLabel = (title) => {
   return 'The Stack Signal';
 };
 
+// The API's times are UTC. Text with no zone, or Postgres' space between date
+// and time, reads as UTC here too, so a phone in any zone gets the same age.
+const NO_ZONE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+export const parsePublished = (value) => {
+  if (typeof value !== 'string') return NaN;
+  const text = value.trim();
+  const m = NO_ZONE.exec(text);
+  return Date.parse(m ? `${m[1]}T${m[2]}Z` : text);
+};
+
 const clean = (s) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : '');
 
 // What the brief card shows for a Signal, or null when there's nothing fresh
@@ -32,7 +42,7 @@ export const briefSignal = (daily, now = Date.now()) => {
   if (!daily || typeof daily !== 'object') return null;
   const title = clean(daily.title);
   if (!title) return null;
-  const published = Date.parse(daily.published_at);
+  const published = parsePublished(daily.published_at);
   if (!Number.isFinite(published)) return null;
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
   if (!Number.isFinite(nowMs)) return null;

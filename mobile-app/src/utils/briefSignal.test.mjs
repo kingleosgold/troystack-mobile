@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { briefSignal, needsSignalRefresh, signalLabel, signalFetchDue, FRESH_HOURS, SIGNAL_RETRY_MS } from './briefSignal.js';
+import { briefSignal, needsSignalRefresh, signalLabel, signalFetchDue, parsePublished, FRESH_HOURS, SIGNAL_RETRY_MS } from './briefSignal.js';
 
 const NOW = Date.UTC(2026, 11, 24, 12, 0, 0);
 const HOUR = 60 * 60 * 1000;
@@ -86,10 +86,15 @@ test('signalFetchDue waits 15 minutes between asks unless forced', () => {
   assert.equal(signalFetchDue(stale, undefined, NOW), true);
 });
 
-test('a morning time with no zone still lands in the window, a number shows nothing', () => {
-  // ISO with no zone reads as local time, so the window can shift by the UTC
-  // offset but still lands inside it for a morning Signal.
-  assert.ok(briefSignal(signal({ published_at: '2026-12-24T06:30:00' }), NOW));
+test('a time with no zone reads as UTC on any phone, a number shows nothing', () => {
+  assert.equal(parsePublished('2026-12-24T06:30:00'), Date.UTC(2026, 11, 24, 6, 30));
+  assert.equal(parsePublished('2026-12-24 06:30:00.123'), Date.UTC(2026, 11, 24, 6, 30, 0, 123));
+  assert.equal(parsePublished('2026-12-24T06:30:00+00:00'), Date.UTC(2026, 11, 24, 6, 30));
+  assert.equal(parsePublished('2026-12-24T01:30:00-05:00'), Date.UTC(2026, 11, 24, 6, 30));
+  assert.ok(Number.isNaN(parsePublished(NOW)));
+  assert.ok(Number.isNaN(parsePublished(null)));
+  // 12:30 UTC is half an hour ahead of NOW, inside the skew allowance, wherever the phone is
+  assert.ok(briefSignal(signal({ published_at: '2026-12-24 12:30:00' }), NOW));
   assert.equal(briefSignal(signal({ published_at: NOW - HOUR }), NOW), null);
 });
 
