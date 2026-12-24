@@ -48,3 +48,17 @@ export const briefSignal = (daily, now = Date.now()) => {
 // True when the held Signal is missing or no longer fresh, so Today asks the
 // API again instead of keeping yesterday's for as long as the app stays open.
 export const needsSignalRefresh = (daily, now = Date.now()) => briefSignal(daily, now) === null;
+
+// On a weekend or a holiday the API's latest Signal can itself be stale, so
+// Today waits this long between asks instead of asking on every visit.
+export const SIGNAL_RETRY_MS = 15 * 60 * 1000;
+
+// True when Today should ask for the Signal now. `lastAskMs` is when it last
+// asked, 0 for never. A pull to refresh passes force and skips the wait.
+export const signalFetchDue = (daily, lastAskMs, now = Date.now(), force = false) => {
+  if (!needsSignalRefresh(daily, now)) return false;
+  if (force) return true;
+  const last = Number(lastAskMs);
+  if (!Number.isFinite(last) || last <= 0) return true;
+  return now - last >= SIGNAL_RETRY_MS || now < last;
+};

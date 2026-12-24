@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { briefSignal, needsSignalRefresh, signalLabel, FRESH_HOURS } from './briefSignal.js';
+import { briefSignal, needsSignalRefresh, signalLabel, signalFetchDue, FRESH_HOURS, SIGNAL_RETRY_MS } from './briefSignal.js';
 
 const NOW = Date.UTC(2026, 11, 24, 12, 0, 0);
 const HOUR = 60 * 60 * 1000;
@@ -73,12 +73,38 @@ test('needsSignalRefresh is true for nothing held or a stale Signal', () => {
   assert.equal(needsSignalRefresh(signal(), NOW), false);
 });
 
+test('signalFetchDue waits 15 minutes between asks unless forced', () => {
+  const stale = signal({ published_at: at(40 * HOUR) });
+  assert.equal(SIGNAL_RETRY_MS, 15 * 60 * 1000);
+  assert.equal(signalFetchDue(signal(), 0, NOW), false);
+  assert.equal(signalFetchDue(signal(), 0, NOW, true), false);
+  assert.equal(signalFetchDue(null, 0, NOW), true);
+  assert.equal(signalFetchDue(stale, NOW - 60 * 1000, NOW), false);
+  assert.equal(signalFetchDue(stale, NOW - 60 * 1000, NOW, true), true);
+  assert.equal(signalFetchDue(stale, NOW - SIGNAL_RETRY_MS, NOW), true);
+  assert.equal(signalFetchDue(stale, NOW + HOUR, NOW), true);
+  assert.equal(signalFetchDue(stale, undefined, NOW), true);
+});
+
+test('a morning time with no zone still lands in the window, a number shows nothing', () => {
+  // ISO with no zone reads as local time, so the window can shift by the UTC
+  // offset but still lands inside it for a morning Signal.
+  assert.ok(briefSignal(signal({ published_at: '2026-12-24T06:30:00' }), NOW));
+  assert.equal(briefSignal(signal({ published_at: NOW - HOUR }), NOW), null);
+});
+
 test('App.js puts the Signal in every brief card and steps the teaser aside', () => {
   const src = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
   assert.match(src, /from '\.\/src\/utils\/briefSignal'/);
   assert.match(src, /const todaySignal = briefSignal\(stackSignalDaily\)/);
   assert.equal(src.split('{briefSignalRow}').length - 1, 3);
   assert.match(src, /\{!todaySignal && \(\s*<TouchableOpacity\s*onPress=\{openSignalTab\}/);
-  assert.match(src, /currentScreen === 'Dashboard' && needsSignalRefresh\(stackSignalDaily\)/);
+  assert.match(src, /signalFetchDue\(stackSignalDaily, lastSignalAskRef\.current, now, force\)/);
+  assert.match(src, /if \(currentScreen === 'Dashboard'\) refreshTodaySignal\(\);/);
+  assert.match(src, /fetchDailyBrief\(\),\s*refreshTodaySignal\(true\),/);
+  // In the free card with no brief the row sits after the paywall button closes,
+  // never inside it, so VoiceOver can reach it.
+  assert.match(src, /UPGRADE<\/Text>\s*<\/View>\s*<\/TouchableOpacity>\s*\{briefSignalRow\}\s*<\/View>/);
+  assert.match(src, /Unlock your daily brief with Gold →<\/Text>\s*<\/TouchableOpacity>\s*\{briefSignalRow\}\s*<\/View>/);
   assert.match(src, /const getDigestType = signalLabel;/);
 });
