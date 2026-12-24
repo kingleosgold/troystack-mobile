@@ -57,6 +57,7 @@ import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange,
 import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMovers } from './src/utils/spotNote';
 import { priceSourceLine } from './src/utils/priceSource';
 import { marketLine, marketStatus } from './src/utils/marketHours';
+import { briefSignal, needsSignalRefresh, signalLabel } from './src/utils/briefSignal';
 import { REPORT_FOOTER, mergeKnownSpots, pdfSafe, plColor, reportMoney, reportPct, reportPriceLines, reportReady, reportRows, reportWaiting, savedSpotsKnown } from './src/utils/stackReport';
 import { SHARE_MODE_KEY, shareModeFrom, shareCardRows, shareHeadline, shareRowRight, shareRowSub, shareSpotLabel, shareCardDate } from './src/utils/shareCard';
 import { saveSpotReply, fetchSpotRaw, FOREGROUND_PRICE_FETCH_TIMEOUT_MS } from './src/utils/spotReply';
@@ -9629,7 +9630,9 @@ function AppContent() {
 
   // Fetch Stack Signal daily synthesis for Today tab teaser
   useEffect(() => {
-    if (currentScreen === 'Dashboard' && !stackSignalDaily) {
+    // A held Signal past its fresh window is asked for again, so Today's brief
+    // card picks up the new one when the app has stayed open overnight.
+    if (currentScreen === 'Dashboard' && needsSignalRefresh(stackSignalDaily)) {
       logLifecycleEvent('app:dashboard_fetch_signal_start');
       const _t = Date.now();
       stackSignalAPI.fetchDaily().then(res => {
@@ -12231,6 +12234,36 @@ function AppContent() {
           const todayCardBg = isDarkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)';
           const todayCardBorder = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
 
+          // Today's Stack Signal rides Troy's brief card while it's fresh, and
+          // the teaser at the foot of Today steps aside so it isn't shown twice.
+          const todaySignal = briefSignal(stackSignalDaily);
+          const openSignalTab = () => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setCurrentScreen('StackSignal');
+            setTimeout(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, 100);
+          };
+          const briefSignalRow = todaySignal ? (
+            <TouchableOpacity
+              onPress={openSignalTab}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`${todaySignal.label}. ${todaySignal.title}. Opens the Stack Signal.`}
+              style={{ marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(212,168,67,0.2)', flexDirection: 'row', alignItems: 'center', gap: 10 }}
+            >
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 }}>
+                  <StackSignalIcon size={12} color={colors.gold} />
+                  <Text style={{ color: colors.gold, fontSize: scaledFonts.tiny, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' }}>{todaySignal.label}</Text>
+                </View>
+                <Text style={{ color: colors.text, fontSize: scaledFonts.normal, fontWeight: '600', lineHeight: scaledFonts.normal * 1.35 }} numberOfLines={2}>{todaySignal.title}</Text>
+                {todaySignal.line ? (
+                  <Text style={{ color: colors.muted, fontSize: scaledFonts.small, fontStyle: 'italic', marginTop: 3, lineHeight: scaledFonts.small * 1.4 }} numberOfLines={2}>{todaySignal.line}</Text>
+                ) : null}
+              </View>
+              <Text style={{ color: colors.gold, fontSize: 18 }}>{'\u203A'}</Text>
+            </TouchableOpacity>
+          ) : null;
+
           return (
             <View style={{ backgroundColor: isDarkMode ? '#0d0d0d' : colors.bg, marginHorizontal: -20, paddingHorizontal: 16, paddingTop: 4, minHeight: Dimensions.get('window').height - 200 }}>
 
@@ -12445,6 +12478,7 @@ function AppContent() {
                         Your first daily brief will be available after 6:30 AM EST.
                       </Text>
                     )}
+                    {briefSignalRow}
                   </View>
                 ) : dailyBrief && dailyBrief.brief_text ? (
                   <View style={{
@@ -12473,6 +12507,7 @@ function AppContent() {
                     <TouchableOpacity onPress={() => openGold()} style={{ marginTop: 4 }}>
                       <Text style={{ color: '#D4A843', fontSize: scaledFonts.small, fontWeight: '600' }}>Unlock your daily brief with Gold →</Text>
                     </TouchableOpacity>
+                    {briefSignalRow}
                   </View>
                 ) : (
                   <TouchableOpacity
@@ -12498,6 +12533,7 @@ function AppContent() {
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6, backgroundColor: 'rgba(251,191,36,0.15)', alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 }}>
                       <Text style={{ color: colors.gold, fontSize: scaledFonts.tiny, fontWeight: '600' }}>UPGRADE</Text>
                     </View>
+                    {briefSignalRow}
                   </TouchableOpacity>
                 )}
               </View>
@@ -13059,9 +13095,10 @@ function AppContent() {
               })()}
               </View>
 
-              {/* ===== STACK SIGNAL TEASER ===== */}
+              {/* ===== STACK SIGNAL TEASER, when no fresh Signal rides the brief card ===== */}
+              {!todaySignal && (
               <TouchableOpacity
-                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setCurrentScreen('StackSignal'); setTimeout(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, 100); }}
+                onPress={openSignalTab}
                 activeOpacity={0.7}
                 style={{
                   backgroundColor: todayCardBg,
@@ -13093,6 +13130,7 @@ function AppContent() {
                 </View>
                 <Text style={{ color: colors.gold, fontSize: 18 }}>{'\u203A'}</Text>
               </TouchableOpacity>
+              )}
 
               {/* ===== FOOTER ===== */}
               <View style={{ alignItems: 'center', paddingVertical: 24, marginBottom: 20 }}>
@@ -14840,16 +14878,7 @@ function AppContent() {
           const digestArticles = stackSignalDaily ? [stackSignalDaily] : [];
           const feedArticles = stackSignalArticles.filter(a => !a.is_stack_signal);
 
-          const getDigestType = (title) => {
-            if (!title) return 'The Stack Signal';
-            const lower = title.toLowerCase();
-            if (lower.includes('evening')) return 'Evening Signal';
-            if (lower.includes('weekly recap')) return 'Weekly Recap';
-            if (lower.includes('week ahead')) return 'The Week Ahead';
-            if (lower.includes('monthly review')) return 'Monthly Review';
-            if (lower.includes('year in review')) return 'Year in Review';
-            return 'The Stack Signal';
-          };
+          const getDigestType = signalLabel;
 
           return (
             <View style={{ backgroundColor: isDarkMode ? '#0d0d0d' : colors.bg, marginHorizontal: -20, paddingTop: 4, minHeight: Dimensions.get('window').height - 200 }}>
