@@ -109,6 +109,8 @@ test('the form counts as typed in once anything past name and weight is entered'
   assert.equal(formHasEntries({ ...blank, premium: '3.5' }), true);
   assert.equal(formHasEntries({ ...blank, premium: '' }), false);
   assert.equal(formHasEntries({ ...blank, costBasis: '100' }), true);
+  assert.equal(formHasEntries({ ...blank, spotPrice: '76.12' }), false);
+  assert.equal(formHasEntries({ ...blank, spotPrice: '0' }), false);
   assert.equal(formHasEntries({ ...blank, source: 'APMEX' }), true);
   assert.equal(formHasEntries(null), false);
 });

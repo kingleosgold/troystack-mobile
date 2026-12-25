@@ -81,12 +81,13 @@ export function duplicateNote({ count, units }) {
 /**
  * Whether the add form holds anything typed past the name and weight, which
  * leaving it would lose. A quick pick's quantity of 1 and the default premium
- * of 0 count as blank.
+ * of 0 count as blank, and so does the spot at purchase, which the form fills
+ * itself on a metal change.
  */
 export function formHasEntries(form) {
   if (!form) return false;
   const filled = v => String(v ?? '').trim() !== '';
-  if (['source', 'datePurchased', 'timePurchased', 'unitPrice', 'taxes', 'shipping', 'spotPrice', 'costBasis'].some(k => filled(form[k]))) return true;
+  if (['source', 'datePurchased', 'timePurchased', 'unitPrice', 'taxes', 'shipping', 'costBasis'].some(k => filled(form[k]))) return true;
   if (filled(form.premium) && String(form.premium).trim() !== '0') return true;
   return filled(form.quantity) && String(form.quantity).trim() !== '1';
 }
