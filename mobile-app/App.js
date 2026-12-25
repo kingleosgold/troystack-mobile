@@ -54,6 +54,7 @@ import { HOLDINGS_OWNER_KEY, asAddedBy, holdingMetal, mayAddEditedHolding, editM
 import { GUEST_MODE_KEY, SEEN_FIRST_LAUNCH_KEY, isFirstLaunch, guestModeAtLaunch, canSaveHoldings, GUEST_SAVE_NOTE, GUEST_BANNER, GUEST_CONTINUE } from './src/utils/guestMode';
 import { troyStarters, heldMetalsOf } from './src/utils/troyStarters';
 import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange, starterPicks } from './src/utils/quickPicks';
+import { duplicateHoldings, duplicateNote } from './src/utils/duplicateHolding';
 import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMovers } from './src/utils/spotNote';
 import { priceSourceLine } from './src/utils/priceSource';
 import { marketLine, marketStatus } from './src/utils/marketHours';
@@ -16468,6 +16469,43 @@ function AppContent() {
                   })()}
 
                   <FloatingInput label="Product Name" value={form.productName} onChangeText={v => { setForm(p => ({ ...p, productName: v })); if (v) setFormErrors(e => ({ ...e, productName: false })); }} placeholder={{ gold: 'e.g. American Gold Eagle', silver: 'e.g. American Silver Eagle', platinum: 'e.g. American Platinum Eagle', palladium: 'e.g. Canadian Palladium Maple Leaf' }[metalTab] || 'e.g. American Silver Eagle'} colors={colors} isDarkMode={isDarkMode} scaledFonts={scaledFonts} required error={formErrors.productName} />
+                  {/* A new purchase of something the stack already holds says so and offers that holding, while a save still adds its own purchase */}
+                  {!editingItem && (() => {
+                    const metalItems = { silver: silverItems, gold: goldItems, platinum: platinumItems, palladium: palladiumItems }[metalTab];
+                    const dup = duplicateHoldings(form, metalItems);
+                    if (!dup) return null;
+                    const openHeld = () => {
+                      const held = dup.newest;
+                      const heldMetal = metalTab;
+                      resetForm();
+                      setShowAddModal(false);
+                      viewItemDetail(held, heldMetal);
+                    };
+                    return (
+                      <View style={{ marginTop: -4, marginBottom: 12, padding: 12, borderRadius: 10, backgroundColor: 'rgba(212,168,67,0.08)', borderWidth: 1, borderColor: 'rgba(212,168,67,0.3)' }}>
+                        <Text style={{ color: colors.text, fontSize: scaledFonts.small }}>{duplicateNote(dup)}</Text>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel={dup.count > 1 ? 'Open your newest purchase of this' : 'Open the holding you already have'}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          style={{ marginTop: 8, alignSelf: 'flex-start' }}
+                          onPress={() => {
+                            Keyboard.dismiss();
+                            if (form.unitPrice || form.taxes || form.shipping || form.source) {
+                              Alert.alert('Leave this purchase?', 'What you typed here won\'t be saved.', [
+                                { text: 'Keep Editing', style: 'cancel' },
+                                { text: 'Open It', onPress: openHeld },
+                              ]);
+                            } else {
+                              openHeld();
+                            }
+                          }}
+                        >
+                          <Text style={{ color: colors.gold, fontSize: scaledFonts.small, fontWeight: '700' }}>{dup.count > 1 ? 'Open the newest one' : 'Open that holding'}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })()}
                   <FloatingInput label="Dealer" value={form.source} onChangeText={v => setForm(p => ({ ...p, source: v }))} placeholder="APMEX" colors={colors} isDarkMode={isDarkMode} scaledFonts={scaledFonts} />
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <View style={{ flex: 1 }}>
