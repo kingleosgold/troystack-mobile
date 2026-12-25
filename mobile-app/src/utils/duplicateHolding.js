@@ -17,14 +17,17 @@ const MIN_NAME_LENGTH = 3;
 /**
  * A product name reduced for matching: lower case, accents dropped and every
  * run of other characters one space, so "American  Silver-Eagle" matches
- * "american silver eagle". A slash or a dot between digits stays, so
- * "1/10 oz" never matches "1 10 oz" or "1 oz".
+ * "american silver eagle", and "1oz" matches "1 oz". A slash or a dot
+ * between digits stays, so "1/10 oz" never matches "1 10 oz" or "1 oz", and
+ * "½ oz" reads as "1/2 oz".
  */
 export function matchName(name) {
   return String(name ?? '')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u2044/g, '/')
     .toLowerCase()
+    .replace(/(\d)(?=[a-z])/g, '$1 ')
     .replace(/(\d)\/(?=\d)/g, '$1\u0001')
     .replace(/(\d)\.(?=\d)/g, '$1\u0002')
     .replace(/[^a-z0-9\u0001\u0002]+/g, ' ')
@@ -73,4 +76,17 @@ export function duplicateNote({ count, units }) {
     : 'This is already in your stack';
   const across = count > 1 ? ` across ${count} purchases` : '';
   return `${held}${across}. Saving adds this as its own purchase, so each price and date stays exact.`;
+}
+
+/**
+ * Whether the add form holds anything typed past the name and weight, which
+ * leaving it would lose. A quick pick's quantity of 1 and the default premium
+ * of 0 count as blank.
+ */
+export function formHasEntries(form) {
+  if (!form) return false;
+  const filled = v => String(v ?? '').trim() !== '';
+  if (['source', 'datePurchased', 'timePurchased', 'unitPrice', 'taxes', 'shipping', 'spotPrice', 'costBasis'].some(k => filled(form[k]))) return true;
+  if (filled(form.premium) && String(form.premium).trim() !== '0') return true;
+  return filled(form.quantity) && String(form.quantity).trim() !== '1';
 }

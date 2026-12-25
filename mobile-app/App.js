@@ -54,7 +54,7 @@ import { HOLDINGS_OWNER_KEY, asAddedBy, holdingMetal, mayAddEditedHolding, editM
 import { GUEST_MODE_KEY, SEEN_FIRST_LAUNCH_KEY, isFirstLaunch, guestModeAtLaunch, canSaveHoldings, GUEST_SAVE_NOTE, GUEST_BANNER, GUEST_CONTINUE } from './src/utils/guestMode';
 import { troyStarters, heldMetalsOf } from './src/utils/troyStarters';
 import { quickPicksFor, applyQuickPick, isQuickPickChosen, formAfterMetalChange, starterPicks } from './src/utils/quickPicks';
-import { duplicateHoldings, duplicateNote } from './src/utils/duplicateHolding';
+import { duplicateHoldings, duplicateNote, formHasEntries } from './src/utils/duplicateHolding';
 import { spotHeader, spotNote, metalNotLive, heldNotLive, partialNote, liveMovers } from './src/utils/spotNote';
 import { priceSourceLine } from './src/utils/priceSource';
 import { marketLine, marketStatus } from './src/utils/marketHours';
@@ -16474,7 +16474,12 @@ function AppContent() {
                     const metalItems = { silver: silverItems, gold: goldItems, platinum: platinumItems, palladium: palladiumItems }[metalTab];
                     const dup = duplicateHoldings(form, metalItems);
                     if (!dup) return null;
+                    // A sync or restore while the confirm is up swaps the lists, so the
+                    // holding drawn here may be a stale copy. The sheet stays, and its
+                    // next render offers the holding from the new lists.
+                    const drawnGen = stackGenRef.current;
                     const openHeld = () => {
+                      if (stackGenRef.current !== drawnGen) return;
                       const held = dup.newest;
                       const heldMetal = metalTab;
                       resetForm();
@@ -16486,12 +16491,11 @@ function AppContent() {
                         <Text style={{ color: colors.text, fontSize: scaledFonts.small }}>{duplicateNote(dup)}</Text>
                         <TouchableOpacity
                           accessibilityRole="button"
-                          accessibilityLabel={dup.count > 1 ? 'Open your newest purchase of this' : 'Open the holding you already have'}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                           style={{ marginTop: 8, alignSelf: 'flex-start' }}
                           onPress={() => {
                             Keyboard.dismiss();
-                            if (form.unitPrice || form.taxes || form.shipping || form.source) {
+                            if (formHasEntries(form)) {
                               Alert.alert('Leave this purchase?', 'What you typed here won\'t be saved.', [
                                 { text: 'Keep Editing', style: 'cancel' },
                                 { text: 'Open It', onPress: openHeld },

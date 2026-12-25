@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { matchName, duplicateHoldings, duplicateNote } from './duplicateHolding.js';
+import { matchName, duplicateHoldings, duplicateNote, formHasEntries } from './duplicateHolding.js';
 
 const eagle = (over = {}) => ({ id: 1, productName: 'American Silver Eagle', ozt: 1, quantity: 20, datePurchased: '2025-03-01', ...over });
 
@@ -83,7 +83,7 @@ test('the note gives the units, the purchases and that nothing merges', () => {
 
 test('the add form shows the notice only on a new add and opens the holding through its detail view', () => {
   const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
-  assert.match(app, /import \{ duplicateHoldings, duplicateNote \} from '\.\/src\/utils\/duplicateHolding';/);
+  assert.match(app, /import \{ duplicateHoldings, duplicateNote, formHasEntries \} from '\.\/src\/utils\/duplicateHolding';/);
   const at = app.indexOf('const dup = duplicateHoldings(form, metalItems);');
   assert.ok(at > 0);
   const before = app.slice(Math.max(0, at - 400), at);
@@ -91,4 +91,24 @@ test('the add form shows the notice only on a new add and opens the holding thro
   const after = app.slice(at, at + 2500);
   assert.match(after, /viewItemDetail\(held, heldMetal\)/);
   assert.match(after, /resetForm\(\);\s*setShowAddModal\(false\);/);
+});
+
+test('a weight run into its unit and a fraction character still match', () => {
+  assert.equal(matchName('1oz Silver Bar'), matchName('1 oz Silver Bar'));
+  assert.equal(matchName('1/10oz Gold Eagle'), matchName('1/10 oz Gold Eagle'));
+  assert.equal(matchName('\u00BD oz Gold Eagle'), matchName('1/2 oz Gold Eagle'));
+  assert.equal(matchName('10OZ BAR'), '10 oz bar');
+});
+
+test('the form counts as typed in once anything past name and weight is entered', () => {
+  const blank = { productName: 'American Silver Eagle', ozt: '1', source: '', datePurchased: '', timePurchased: '', quantity: '', unitPrice: '', taxes: '', shipping: '', spotPrice: '', premium: '0', costBasis: '' };
+  assert.equal(formHasEntries(blank), false);
+  assert.equal(formHasEntries({ ...blank, quantity: '1' }), false);
+  assert.equal(formHasEntries({ ...blank, quantity: '50' }), true);
+  assert.equal(formHasEntries({ ...blank, datePurchased: '2025-01-02' }), true);
+  assert.equal(formHasEntries({ ...blank, premium: '3.5' }), true);
+  assert.equal(formHasEntries({ ...blank, premium: '' }), false);
+  assert.equal(formHasEntries({ ...blank, costBasis: '100' }), true);
+  assert.equal(formHasEntries({ ...blank, source: 'APMEX' }), true);
+  assert.equal(formHasEntries(null), false);
 });
