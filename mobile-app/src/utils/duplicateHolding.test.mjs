@@ -84,7 +84,7 @@ test('the note gives the units, the purchases and that nothing merges', () => {
 test('the add form shows the notice only on a new add and opens the holding through its detail view', () => {
   const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
   assert.match(app, /import \{ duplicateHoldings, duplicateNote, formHasEntries \} from '\.\/src\/utils\/duplicateHolding';/);
-  const at = app.indexOf('const dup = duplicateHoldings(form, metalItems);');
+  const at = app.indexOf('const dup = addFormDup;');
   assert.ok(at > 0);
   const before = app.slice(Math.max(0, at - 400), at);
   assert.match(before, /\{!editingItem && \(\(\) => \{/);
@@ -113,4 +113,57 @@ test('the form counts as typed in once anything past name and weight is entered'
   assert.equal(formHasEntries({ ...blank, spotPrice: '0' }), false);
   assert.equal(formHasEntries({ ...blank, source: 'APMEX' }), true);
   assert.equal(formHasEntries(null), false);
+});
+
+test('a letter run into a digit and a whole number before a fraction character still match', () => {
+  assert.equal(matchName('Eagle2024'), matchName('Eagle 2024'));
+  assert.equal(matchName('1\u00BD oz Gold Eagle'), matchName('1 1/2 oz Gold Eagle'));
+  assert.notEqual(matchName('1\u00BD oz Gold Eagle'), matchName('11/2 oz Gold Eagle'));
+  assert.equal(matchName('American Eagle\u2122'), matchName('American Eagle'));
+  assert.equal(matchName('Maple\u00AE 1oz'), 'maple 1 oz');
+});
+
+test('names in other scripts keep their letters, so different ones never match on weight alone', () => {
+  assert.notEqual(matchName('\u718A\u732B 1oz'), matchName('\u91D1\u6761 1oz'));
+  assert.equal(matchName('\u718A\u732B 1oz'), matchName('\u718A\u732B 1 oz'));
+  assert.notEqual(matchName('\u0421\u0435\u0440\u0435\u0431\u0440\u043E 1oz'), '1 oz');
+  const panda = { id: 1, metal: 'gold', productName: '\u718A\u732B 1oz', ozt: 1, quantity: 2 };
+  assert.equal(duplicateHoldings({ productName: '\u91D1\u6761 1oz' }, [panda]), null);
+  assert.equal(duplicateHoldings({ productName: '\u718A\u732B 1 oz' }, [panda]).units, 2);
+});
+
+test('a quantity stored with commas still counts its units', () => {
+  const got = duplicateHoldings({ productName: 'American Silver Eagle' }, [
+    { id: 1, productName: 'American Silver Eagle', ozt: 1, quantity: '1,000' },
+    { id: 2, productName: 'American Silver Eagle', ozt: 1, quantity: 5 },
+    { id: 3, productName: 'American Silver Eagle', ozt: 1, quantity: 'abc' },
+  ]);
+  assert.equal(got.units, 1005);
+});
+
+test('a spot someone typed counts as an entry and the form\'s own fill does not', () => {
+  const blank = { productName: 'American Silver Eagle', ozt: '1', source: '', datePurchased: '', timePurchased: '', quantity: '', unitPrice: '', taxes: '', shipping: '', spotPrice: '76.12', premium: '0', costBasis: '' };
+  assert.equal(formHasEntries(blank), false);
+  assert.equal(formHasEntries(blank, { spotTyped: false }), false);
+  assert.equal(formHasEntries(blank, { spotTyped: true }), true);
+  assert.equal(formHasEntries({ ...blank, spotPrice: '' }, { spotTyped: true }), false);
+  assert.equal(formHasEntries({ ...blank, spotPrice: '0' }, { spotTyped: true }), false);
+});
+
+test('the add form works the match out once per name, weight, metal or stack change and reads it to a screen reader', () => {
+  const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
+  assert.match(app, /const addFormDup = useMemo\(\(\) => \{\s*if \(!showAddModal \|\| editingItem\) return null;/);
+  assert.match(app, /const note = duplicateNote\(addFormDup\);\s*const t = setTimeout\(\(\) => AccessibilityInfo\.announceForAccessibility\(note\), 600\);/);
+  assert.match(app, /formHasEntries\(form, \{ spotTyped: spotPriceSource === null \}\)/);
+  assert.match(app, /Alert\.alert\('Your stack just updated'/);
+});
+
+test('names in more scripts keep their letters and split from a weight run into them', () => {
+  assert.notEqual(matchName('\uACE8\uB4DC 1oz'), matchName('\uC2E4\uBC84 1oz'));
+  assert.notEqual(matchName('\u0938\u094B\u0928\u093E 1oz'), '1 oz');
+  assert.equal(matchName('\u91D1\u67611oz'), matchName('\u91D1\u6761 1oz'));
+  assert.equal(matchName('\u041F\u0430\u043D\u0434\u04301oz'), matchName('\u041F\u0430\u043D\u0434\u0430 1oz'));
+  assert.equal(matchName('1,000 oz Silver Bar'), matchName('1000 oz Silver Bar'));
+  assert.equal(matchName('1/10oz'), '1/10 oz');
+  assert.equal(matchName('Maple 2.5g'), 'maple 2.5 g');
 });
