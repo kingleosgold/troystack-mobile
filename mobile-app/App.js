@@ -14,12 +14,12 @@ import 'react-native-reanimated';
 import 'react-native-gesture-handler';
 import 'react-native-url-polyfill/auto';
 import './src/utils/backgroundTasks';
-import React, { useState, useEffect, useLayoutEffect, useRef, Component, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, Component, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput,
   Alert, Modal, Platform, SafeAreaView, StatusBar, ActivityIndicator,
   Keyboard, TouchableWithoutFeedback, KeyboardAvoidingView, Dimensions, AppState, FlatList, Clipboard, Linking, Share,
-  useColorScheme, RefreshControl, Switch, Image, Animated, LayoutAnimation, PanResponder,
+  useColorScheme, RefreshControl, Switch, Image, Animated, LayoutAnimation, PanResponder, AccessibilityInfo,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import ErrorBoundary from './ErrorBoundary';
@@ -3078,6 +3078,23 @@ function AppContent() {
   // overwrite a newer one's reply.
   const spotFetchGate = useRef(createLatestOnly());
   const [historicalSpotSuggestion, setHistoricalSpotSuggestion] = useState(null); // Suggested historical spot price for comparison
+  // The add form's match against holdings the stack already has, worked out
+  // only when the name, weight, metal or stack changes, not on every keystroke
+  // in another field. A new add only, never an edit.
+  const addFormDup = useMemo(() => {
+    if (!showAddModal || editingItem) return null;
+    const metalItems = { silver: silverItems, gold: goldItems, platinum: platinumItems, palladium: palladiumItems }[metalTab];
+    return duplicateHoldings({ productName: form.productName, ozt: form.ozt }, metalItems);
+  }, [showAddModal, editingItem, form.productName, form.ozt, metalTab, silverItems, goldItems, platinumItems, palladiumItems]);
+  // VoiceOver and TalkBack read the notice once when it appears, since it
+  // shows up below the field being typed in and a screen reader won't land
+  // on it by itself. It reads again only after the match has gone away.
+  const addFormDupShown = !!addFormDup;
+  useEffect(() => {
+    if (addFormDupShown && addFormDup) AccessibilityInfo.announceForAccessibility(duplicateNote(addFormDup));
+    // Only the notice appearing reads it, not a change in its count.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addFormDupShown]);
 
   // Speculation State
   const [specSilverPrice, setSpecSilverPrice] = useState('100');
@@ -16471,15 +16488,17 @@ function AppContent() {
                   <FloatingInput label="Product Name" value={form.productName} onChangeText={v => { setForm(p => ({ ...p, productName: v })); if (v) setFormErrors(e => ({ ...e, productName: false })); }} placeholder={{ gold: 'e.g. American Gold Eagle', silver: 'e.g. American Silver Eagle', platinum: 'e.g. American Platinum Eagle', palladium: 'e.g. Canadian Palladium Maple Leaf' }[metalTab] || 'e.g. American Silver Eagle'} colors={colors} isDarkMode={isDarkMode} scaledFonts={scaledFonts} required error={formErrors.productName} />
                   {/* A new purchase of something the stack already holds says so and offers that holding, while a save still adds its own purchase */}
                   {!editingItem && (() => {
-                    const metalItems = { silver: silverItems, gold: goldItems, platinum: platinumItems, palladium: palladiumItems }[metalTab];
-                    const dup = duplicateHoldings(form, metalItems);
+                    const dup = addFormDup;
                     if (!dup) return null;
                     // A sync or restore while the confirm is up swaps the lists, so the
                     // holding drawn here may be a stale copy. The sheet stays, and its
                     // next render offers the holding from the new lists.
                     const drawnGen = stackGenRef.current;
                     const openHeld = () => {
-                      if (stackGenRef.current !== drawnGen) return;
+                      if (stackGenRef.current !== drawnGen) {
+                        Alert.alert('Your stack just updated', 'Tap it again to see that holding as it is now.');
+                        return;
+                      }
                       const held = dup.newest;
                       const heldMetal = metalTab;
                       resetForm();
@@ -16495,7 +16514,7 @@ function AppContent() {
                           style={{ marginTop: 8, alignSelf: 'flex-start' }}
                           onPress={() => {
                             Keyboard.dismiss();
-                            if (formHasEntries(form)) {
+                            if (formHasEntries(form, { spotTyped: spotPriceSource === null })) {
                               Alert.alert('Leave this purchase?', 'What you typed here won\'t be saved.', [
                                 { text: 'Keep Editing', style: 'cancel' },
                                 { text: 'Open It', onPress: openHeld },

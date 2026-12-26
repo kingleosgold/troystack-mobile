@@ -19,18 +19,26 @@ const MIN_NAME_LENGTH = 3;
  * run of other characters one space, so "American  Silver-Eagle" matches
  * "american silver eagle", and "1oz" matches "1 oz". A slash or a dot
  * between digits stays, so "1/10 oz" never matches "1 10 oz" or "1 oz", and
- * "½ oz" reads as "1/2 oz".
+ * "½ oz" reads as "1/2 oz". A whole number run into a fraction character
+ * keeps its space, so "1½ oz" reads as "1 1/2 oz" and never "11/2 oz". A
+ * letter run into a digit gets a space too, so "Eagle2024" matches "Eagle
+ * 2024". Letters of other scripts stay, so two names in Chinese or Russian
+ * that differ never reduce to the same weight alone. The trademark and
+ * registered signs drop, so "Eagle™" matches "Eagle".
  */
 export function matchName(name) {
   return String(name ?? '')
+    .replace(/[\u00AE\u2122]/g, ' ')
+    .replace(/(\d)(?=[\u00BC-\u00BE\u2150-\u215E])/g, '$1 ')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\u2044/g, '/')
     .toLowerCase()
     .replace(/(\d)(?=[a-z])/g, '$1 ')
+    .replace(/([a-z])(?=\d)/g, '$1 ')
     .replace(/(\d)\/(?=\d)/g, '$1\u0001')
     .replace(/(\d)\.(?=\d)/g, '$1\u0002')
-    .replace(/[^a-z0-9\u0001\u0002]+/g, ' ')
+    .replace(/[^a-z0-9\u0001\u0002\u00DF-\u00F6\u00F8-\u024F\u0370-\u03FF\u0400-\u052F\u0590-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]+/g, ' ')
     .replace(/\u0001/g, '/')
     .replace(/\u0002/g, '.')
     .trim();
@@ -39,6 +47,15 @@ export function matchName(name) {
 /** Whether two weights per unit are the same, to a ten thousandth of an ounce. */
 function sameOzt(a, b) {
   return Math.abs(a - b) < 0.00005;
+}
+
+/**
+ * A holding's units. Saves store a number, but an older import or a restore
+ * can carry a string like "1,000", which counts as 1000 here and not as 0.
+ */
+function unitsOf(quantity) {
+  const n = Number(String(quantity ?? '').replace(/,/g, '').trim());
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 /** When a holding was bought, for picking the newest, or -Infinity with none. */
@@ -64,7 +81,7 @@ export function duplicateHoldings(form, items) {
     && matchName(item.productName) === name
     && (ozt === null || sameOzt(Number(item.ozt) || 0, ozt)));
   if (matches.length === 0) return null;
-  const units = matches.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  const units = matches.reduce((sum, item) => sum + unitsOf(item.quantity), 0);
   const newest = matches.reduce((best, item) => (boughtAt(item) >= boughtAt(best) ? item : best));
   return { count: matches.length, units, newest };
 }
@@ -81,12 +98,13 @@ export function duplicateNote({ count, units }) {
 /**
  * Whether the add form holds anything typed past the name and weight, which
  * leaving it would lose. A quick pick's quantity of 1 and the default premium
- * of 0 count as blank, and so does the spot at purchase, which the form fills
- * itself on a metal change.
+ * of 0 count as blank. The spot at purchase counts only when spotTyped says
+ * someone typed it, since the form fills it itself on a metal or date change.
  */
-export function formHasEntries(form) {
+export function formHasEntries(form, { spotTyped = false } = {}) {
   if (!form) return false;
   const filled = v => String(v ?? '').trim() !== '';
+  if (spotTyped && filled(form.spotPrice) && Number(form.spotPrice) !== 0) return true;
   if (['source', 'datePurchased', 'timePurchased', 'unitPrice', 'taxes', 'shipping', 'costBasis'].some(k => filled(form[k]))) return true;
   if (filled(form.premium) && String(form.premium).trim() !== '0') return true;
   return filled(form.quantity) && String(form.quantity).trim() !== '1';
