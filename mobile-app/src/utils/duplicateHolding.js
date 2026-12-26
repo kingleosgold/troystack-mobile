@@ -24,7 +24,8 @@ const MIN_NAME_LENGTH = 3;
  * letter run into a digit gets a space too, so "Eagle2024" matches "Eagle
  * 2024". Letters of other scripts stay, so two names in Chinese or Russian
  * that differ never reduce to the same weight alone. The trademark and
- * registered signs drop, so "Eagle™" matches "Eagle".
+ * registered signs drop, so "Eagle™" matches "Eagle". A thousands comma in
+ * a number drops, so "1,000 oz" matches "1000 oz".
  */
 export function matchName(name) {
   return String(name ?? '')
@@ -36,9 +37,12 @@ export function matchName(name) {
     .toLowerCase()
     .replace(/(\d)(?=[a-z])/g, '$1 ')
     .replace(/([a-z])(?=\d)/g, '$1 ')
+    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
     .replace(/(\d)\/(?=\d)/g, '$1\u0001')
     .replace(/(\d)\.(?=\d)/g, '$1\u0002')
-    .replace(/[^a-z0-9\u0001\u0002\u00DF-\u00F6\u00F8-\u024F\u0370-\u03FF\u0400-\u052F\u0590-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]+/g, ' ')
+    .replace(/[^a-z0-9\u0001\u0002\u00DF-\u00F6\u00F8-\u024F\u0370-\u03FF\u0400-\u052F\u0590-\u06FF\u0900-\u097F\u0E00-\u0E7F\u1100-\u11FF\u3040-\u30FF\u3130-\u318F\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]+/g, ' ')
+    .replace(/([^ 0-9\u0001\u0002])(?=\d)/g, '$1 ')
+    .replace(/(\d)(?=[^ 0-9\u0001\u0002])/g, '$1 ')
     .replace(/\u0001/g, '/')
     .replace(/\u0002/g, '.')
     .trim();

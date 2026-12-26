@@ -153,7 +153,17 @@ test('a spot someone typed counts as an entry and the form\'s own fill does not'
 test('the add form works the match out once per name, weight, metal or stack change and reads it to a screen reader', () => {
   const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
   assert.match(app, /const addFormDup = useMemo\(\(\) => \{\s*if \(!showAddModal \|\| editingItem\) return null;/);
-  assert.match(app, /AccessibilityInfo\.announceForAccessibility\(duplicateNote\(addFormDup\)\)/);
+  assert.match(app, /const note = duplicateNote\(addFormDup\);\s*const t = setTimeout\(\(\) => AccessibilityInfo\.announceForAccessibility\(note\), 600\);/);
   assert.match(app, /formHasEntries\(form, \{ spotTyped: spotPriceSource === null \}\)/);
   assert.match(app, /Alert\.alert\('Your stack just updated'/);
+});
+
+test('names in more scripts keep their letters and split from a weight run into them', () => {
+  assert.notEqual(matchName('\uACE8\uB4DC 1oz'), matchName('\uC2E4\uBC84 1oz'));
+  assert.notEqual(matchName('\u0938\u094B\u0928\u093E 1oz'), '1 oz');
+  assert.equal(matchName('\u91D1\u67611oz'), matchName('\u91D1\u6761 1oz'));
+  assert.equal(matchName('\u041F\u0430\u043D\u0434\u04301oz'), matchName('\u041F\u0430\u043D\u0434\u0430 1oz'));
+  assert.equal(matchName('1,000 oz Silver Bar'), matchName('1000 oz Silver Bar'));
+  assert.equal(matchName('1/10oz'), '1/10 oz');
+  assert.equal(matchName('Maple 2.5g'), 'maple 2.5 g');
 });

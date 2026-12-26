@@ -3091,7 +3091,12 @@ function AppContent() {
   // on it by itself. It reads again only after the match has gone away.
   const addFormDupShown = !!addFormDup;
   useEffect(() => {
-    if (addFormDupShown && addFormDup) AccessibilityInfo.announceForAccessibility(duplicateNote(addFormDup));
+    if (!addFormDupShown || !addFormDup) return undefined;
+    // A short wait lets a keystroke's echo or the sheet opening finish, which
+    // would otherwise cut the reading off.
+    const note = duplicateNote(addFormDup);
+    const t = setTimeout(() => AccessibilityInfo.announceForAccessibility(note), 600);
+    return () => clearTimeout(t);
     // Only the notice appearing reads it, not a change in its count.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addFormDupShown]);
@@ -16496,7 +16501,7 @@ function AppContent() {
                     const drawnGen = stackGenRef.current;
                     const openHeld = () => {
                       if (stackGenRef.current !== drawnGen) {
-                        Alert.alert('Your stack just updated', 'Tap it again to see that holding as it is now.');
+                        Alert.alert('Your stack just updated', 'Check the note under the name again, since the holding may have changed.');
                         return;
                       }
                       const held = dup.newest;
