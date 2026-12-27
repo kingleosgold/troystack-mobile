@@ -191,7 +191,7 @@ test('different emoji keep names apart, and a joiner or variation selector chang
 });
 
 test('punctuation and everyday symbols in any script split words', () => {
-  assert.equal(matchName('Silver\u2013Eagle \u2605 1oz'), matchName('silver eagle 1 oz'));
+  assert.equal(matchName('Silver\u2013Eagle \u25CF 1oz'), matchName('silver eagle 1 oz'));
   assert.equal(matchName('\u201CEagle\u201D \u00D7 20'), 'eagle 20');
   assert.equal(matchName('\u0630\u0647\u0628\u060C 1oz'), matchName('\u0630\u0647\u0628 1 oz'));
   assert.equal(matchName('\u91D1\u6761\u3001\u718A\u732B'), matchName('\u91D1\u6761 \u718A\u732B'));
@@ -229,4 +229,20 @@ test('a spot the form filled itself never counts as typed, even after the date c
   // The date handler leaves the flag alone, so clearing a date can't make a filled spot count as typed
   const date = app.slice(app.indexOf('const handleDateChange'), app.indexOf('const handleTimeChange'));
   assert.ok(!/spotTypedRef\.current = true/.test(date));
+});
+
+test('a name that is a symbol and a weight never matches the weight alone', () => {
+  for (const sym of ['\u2B50', '\u2615', '\u26A1', '\u2609', '\u263D', '\u2605\u2605\u2605']) {
+    assert.notEqual(matchName(`${sym} 1oz`), '1 oz');
+    const held = { id: 1, productName: '1 oz', ozt: 1, quantity: 1 };
+    assert.equal(duplicateHoldings({ productName: `${sym} 1oz` }, [held]), null);
+  }
+});
+
+test('Arabic hamza forms stay apart, and a soft hyphen, a modifier apostrophe or a control character changes nothing', () => {
+  assert.notEqual(matchName('\u0623\u0633\u062F 1oz'), matchName('\u0627\u0633\u062F 1oz'));
+  assert.notEqual(matchName('\u0626 1oz'), matchName('\u064A 1oz'));
+  assert.equal(matchName('Ea\u00ADgle'), 'eagle');
+  assert.equal(matchName('Kookaburra\u02BCs'), matchName("Kookaburra's"));
+  assert.equal(matchName('\u0001Eagle\u0002'), 'eagle');
 });

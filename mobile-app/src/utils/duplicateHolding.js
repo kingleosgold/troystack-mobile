@@ -16,26 +16,29 @@ const MIN_NAME_LENGTH = 3;
 
 // Characters that split words in a product name: ASCII and Latin-1
 // punctuation, spaces and symbols, the other scripts' punctuation, general
-// punctuation, currency signs, the math, arrow, shape and star blocks, and
+// punctuation, currency signs, the arrow, math, box and shape blocks, and
 // the CJK and half or full width punctuation NFKD leaves. \u0001 and
 // \u0002 are skipped, since matchName holds a fraction slash and a decimal
-// dot in them. Every character not listed here is part of a word.
+// dot in them. Every character not listed here is part of a word, emoji
+// and the symbols from \u2600 to \u27BF and \u2B50 included, so a name
+// that is a symbol and a weight never matches the weight alone.
 const WORD_BREAKS = new RegExp('[' + [
   '\\u0000\\u0003-\\u002F\\u003A-\\u0040\\u005B-\\u0060\\u007B-\\u00BF\\u00D7\\u00F7',
-  '\\u02C2-\\u02C5\\u02D2-\\u02DF\\u037E\\u0387',
+  '\\u02BC\\u02C2-\\u02C5\\u02D2-\\u02DF\\u037E\\u0387',
   '\\u055A-\\u055F\\u0589\\u058A\\u05BE\\u05C0\\u05C3\\u05C6\\u05F3\\u05F4',
   '\\u0600-\\u060F\\u061B-\\u061F\\u066A-\\u066D\\u06D4\\u06DD\\u06DE\\u06E9',
   '\\u0964\\u0965\\u0970\\u0DF4\\u0E3F\\u0E4F\\u0E5A\\u0E5B\\u10FB\\u104A\\u104B',
   '\\u1360-\\u1368\\u166E\\u17D4-\\u17DB\\u1800-\\u180A',
-  '\\u2000-\\u206F\\u20A0-\\u20CF\\u2190-\\u2BFF\\u2E00-\\u2E7F',
+  '\\u2000-\\u206F\\u20A0-\\u20CF\\u2190-\\u22FF\\u2500-\\u25FF\\u2E00-\\u2E7F',
   '\\u3000-\\u3004\\u3008-\\u3020\\u3030\\u303D-\\u303F\\u30FB',
   '\\uFE10-\\uFE19\\uFE30-\\uFE6F\\uFF01-\\uFF0F\\uFF1A-\\uFF20\\uFF3B-\\uFF40\\uFF5B-\\uFF65\\uFFE0-\\uFFEE\\uFFF0-\\uFFFF',
 ].join('') + ']+', 'g');
 
 // Characters that drop without a space: zero width spaces and joiners, the
-// word joiner, the byte order mark, emoji variation selectors, Arabic's
-// tatweel and vowel marks and Hebrew's points.
-const SILENT = /[\u200B-\u200D\u2060\uFEFF\uFE00-\uFE0F\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g;
+// word joiner, the soft hyphen, the byte order mark, emoji variation
+// selectors, Arabic's tatweel and vowel marks and Hebrew's points. Arabic's
+// maddah and hamza (\u0653 to \u0655) stay, so \u0623 never folds into \u0627.
+const SILENT = /[\u00AD\u200B-\u200D\u2060\uFEFF\uFE00-\uFE0F\u0610-\u061A\u0640\u064B-\u0652\u0656-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g;
 
 /**
  * A product name reduced for matching: lower case, accents dropped and every
@@ -46,7 +49,7 @@ const SILENT = /[\u200B-\u200D\u2060\uFEFF\uFE00-\uFE0F\u0610-\u061A\u0640\u064B
  * keeps its space, so "1½ oz" reads as "1 1/2 oz" and never "11/2 oz". A
  * letter run into a digit gets a space too, so "Eagle2024" matches "Eagle
  * 2024". Only punctuation, spaces and the everyday symbols (currency, math,
- * arrows, shapes, stars) split words, and every other character stays, so
+ * arrows, boxes, shapes) split words, and every other character stays, so
  * two names that differ in any script, or in an emoji, never reduce to the
  * same weight alone. Arabic's tatweel and vowel marks drop, as Hebrew's
  * points do, the way Latin accents drop. Joiners and emoji variation
@@ -56,6 +59,7 @@ const SILENT = /[\u200B-\u200D\u2060\uFEFF\uFE00-\uFE0F\u0610-\u061A\u0640\u064B
  */
 export function matchName(name) {
   return String(name ?? '')
+    .replace(/[\u0001\u0002]/g, ' ')
     .replace(/[\u00AE\u2122]/g, ' ')
     .replace(/(\d)(?=[\u00BC-\u00BE\u2150-\u215E])/g, '$1 ')
     .normalize('NFKD')
