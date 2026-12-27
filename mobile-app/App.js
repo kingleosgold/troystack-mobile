@@ -3073,6 +3073,9 @@ function AppContent() {
   const [spotPriceSource, setSpotPriceSource] = useState(null); // Tracks data source for spot price warnings
   // Only the newest spot lookup on the add form may fill the spot
   const spotLookupGate = useRef(createLatestOnly());
+  // Whether the spot field holds a price the user typed, as against one the
+  // form filled itself, so leaving the form asks first only for a typed one
+  const spotTypedRef = useRef(false);
   // Only the newest spot price fetch may change prices, the time, Live or
   // the price source, so an older one that lands or fails late can't
   // overwrite a newer one's reply.
@@ -9862,6 +9865,7 @@ function AppContent() {
       if (result.price) {
         setHistoricalSpotSuggestion({ price: result.price, source: result.source, date });
         if (spotLookupGate.current.mayFill(ticket)) {
+          spotTypedRef.current = false;
           setForm(prev => ({ ...prev, spotPrice: result.price.toString() }));
           setSpotPriceSource(result.source);
         }
@@ -9886,6 +9890,7 @@ function AppContent() {
       if (result.price) {
         setHistoricalSpotSuggestion({ price: result.price, source: result.source, date: form.datePurchased });
         if (spotLookupGate.current.mayFill(ticket)) {
+          spotTypedRef.current = false;
           setForm(prev => ({ ...prev, spotPrice: result.price.toString() }));
           setSpotPriceSource(result.source);
         }
@@ -9913,16 +9918,19 @@ function AppContent() {
       if (result.price) {
         setHistoricalSpotSuggestion({ price: result.price, source: result.source, date: form.datePurchased });
         if (spotLookupGate.current.mayFill(ticket)) {
+          spotTypedRef.current = false;
           setForm(prev => ({ ...prev, spotPrice: result.price.toString() }));
           setSpotPriceSource(result.source);
         }
       } else if (spotLookupGate.current.mayFill(ticket)) {
         // Fallback to current live spot
+        spotTypedRef.current = false;
         setForm(prev => ({ ...prev, spotPrice: String(liveSpots[newMetal] || 0) }));
         setSpotPriceSource('current-fallback');
       }
     } else {
       // No date — use current live spot price for the new metal
+      spotTypedRef.current = false;
       setForm(prev => ({ ...prev, spotPrice: String(liveSpots[newMetal] || 0) }));
       setSpotPriceSource('current-spot');
     }
@@ -10746,6 +10754,7 @@ function AppContent() {
     const defaultCostBasis = (item.unitPrice * item.quantity) + item.taxes + item.shipping;
 
     // Pre-fill form with scanned item data
+    spotTypedRef.current = false;
     setForm({
       productName: item.productName,
       source: item.source,
@@ -10784,6 +10793,7 @@ function AppContent() {
     const defaultCostBasis = unitPrice * quantity;
 
     // Pre-fill form with imported item data
+    spotTypedRef.current = false;
     setForm({
       productName: item.productName || '',
       source: item.source || '',
@@ -11123,6 +11133,7 @@ function AppContent() {
   };
 
   const resetForm = () => {
+    spotTypedRef.current = false;
     setForm({
       productName: '', source: '', datePurchased: '', timePurchased: '', ozt: '',
       quantity: '', unitPrice: '', taxes: '', shipping: '',
@@ -11292,6 +11303,7 @@ function AppContent() {
     setMetalTab(metal);
     // Calculate default cost basis if not set
     const defaultCostBasis = (item.unitPrice * item.quantity) + item.taxes + item.shipping;
+    spotTypedRef.current = false;
     setForm({
       productName: item.productName, source: item.source, datePurchased: item.datePurchased,
       timePurchased: item.timePurchased || '',
@@ -11328,6 +11340,7 @@ function AppContent() {
 
         // Auto-fill only if no spot price recorded and none typed meanwhile
         if (spotPrice === 0 && spotLookupGate.current.mayFill(ticket)) {
+          spotTypedRef.current = false;
           setForm(prev => ({ ...prev, spotPrice: result.price.toString() }));
           setSpotPriceSource(result.source);
         }
@@ -16519,7 +16532,7 @@ function AppContent() {
                           style={{ marginTop: 8, alignSelf: 'flex-start' }}
                           onPress={() => {
                             Keyboard.dismiss();
-                            if (formHasEntries(form, { spotTyped: spotPriceSource === null })) {
+                            if (formHasEntries(form, { spotTyped: spotTypedRef.current })) {
                               Alert.alert('Leave this purchase?', 'What you typed here won\'t be saved.', [
                                 { text: 'Keep Editing', style: 'cancel' },
                                 { text: 'Open It', onPress: openHeld },
@@ -16557,7 +16570,7 @@ function AppContent() {
 
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <View style={{ flex: 1 }}><FloatingInput label="Unit Price" value={form.unitPrice} onChangeText={v => { setForm(p => ({ ...p, unitPrice: v })); if (v && parseFloat(v) > 0) setFormErrors(e => ({ ...e, unitPrice: false })); }} placeholder="0.00" keyboardType="decimal-pad" prefix="$" colors={colors} isDarkMode={isDarkMode} scaledFonts={scaledFonts} required error={formErrors.unitPrice} /></View>
-                    <View style={{ flex: 1 }}><FloatingInput label="Spot at Purchase" value={form.spotPrice} onChangeText={v => { spotLookupGate.current.keepSpot(v); setForm(p => ({ ...p, spotPrice: v })); setSpotPriceSource(null); }} placeholder="Auto" keyboardType="decimal-pad" prefix="$" colors={colors} isDarkMode={isDarkMode} scaledFonts={scaledFonts} /></View>
+                    <View style={{ flex: 1 }}><FloatingInput label="Spot at Purchase" value={form.spotPrice} onChangeText={v => { spotLookupGate.current.keepSpot(v); spotTypedRef.current = true; setForm(p => ({ ...p, spotPrice: v })); setSpotPriceSource(null); }} placeholder="Auto" keyboardType="decimal-pad" prefix="$" colors={colors} isDarkMode={isDarkMode} scaledFonts={scaledFonts} /></View>
                   </View>
 
                   {/* A new user who can't recall what they paid can take today's value as the price, so the holding saves and its gain starts at zero */}
@@ -16570,6 +16583,7 @@ function AppContent() {
                         onPress={() => {
                           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                           spotLookupGate.current.begin();
+                          spotTypedRef.current = false;
                           setForm(p => applyTodaysValue(p, { value, spot, metal: metalTab }));
                           setSpotPriceSource(null);
                           setHistoricalSpotSuggestion(null);
@@ -16625,6 +16639,7 @@ function AppContent() {
                           </View>
                           <TouchableOpacity
                             onPress={() => {
+                              spotTypedRef.current = false;
                               setForm(prev => ({ ...prev, spotPrice: histSpot.toString() }));
                               setSpotPriceSource(historicalSpotSuggestion.source);
                             }}

@@ -154,7 +154,7 @@ test('the add form works the match out once per name, weight, metal or stack cha
   const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
   assert.match(app, /const addFormDup = useMemo\(\(\) => \{\s*if \(!showAddModal \|\| editingItem\) return null;/);
   assert.match(app, /const note = duplicateNote\(addFormDup\);\s*const t = setTimeout\(\(\) => AccessibilityInfo\.announceForAccessibility\(note\), 600\);/);
-  assert.match(app, /formHasEntries\(form, \{ spotTyped: spotPriceSource === null \}\)/);
+  assert.match(app, /formHasEntries\(form, \{ spotTyped: spotTypedRef\.current \}\)/);
   assert.match(app, /Alert\.alert\('Your stack just updated'/);
 });
 
@@ -166,4 +166,67 @@ test('names in more scripts keep their letters and split from a weight run into 
   assert.equal(matchName('1,000 oz Silver Bar'), matchName('1000 oz Silver Bar'));
   assert.equal(matchName('1/10oz'), '1/10 oz');
   assert.equal(matchName('Maple 2.5g'), 'maple 2.5 g');
+});
+
+test('names in any script keep their letters, so different ones never match on weight alone', () => {
+  // Tamil, Bengali, Georgian, Armenian, Ethiopic and Sinhala
+  assert.notEqual(matchName('\u0BA4\u0B99\u0BCD\u0B95\u0BAE\u0BCD 1oz'), matchName('\u0BB5\u0BC6\u0BB3\u0BCD\u0BB3\u0BBF 1oz'));
+  assert.notEqual(matchName('\u09B8\u09CB\u09A8\u09BE 1oz'), '1 oz');
+  assert.notEqual(matchName('\u10DD\u10E5\u10E0\u10DD 1oz'), matchName('\u10D5\u10D4\u10E0\u10EA\u10EE\u10DA\u10D8 1oz'));
+  assert.notEqual(matchName('\u0578\u057D\u056F\u056B 1oz'), '1 oz');
+  assert.notEqual(matchName('\u12C8\u122D\u1245 1oz'), '1 oz');
+  assert.notEqual(matchName('\u0DBB\u0DB1\u0DCA 1oz'), '1 oz');
+  assert.equal(matchName('\u0BA4\u0B99\u0BCD\u0B95\u0BAE\u0BCD1oz'), matchName('\u0BA4\u0B99\u0BCD\u0B95\u0BAE\u0BCD 1 oz'));
+  const tamil = { id: 1, productName: '\u0BA4\u0B99\u0BCD\u0B95\u0BAE\u0BCD 1oz', ozt: 1, quantity: 3 };
+  assert.equal(duplicateHoldings({ productName: '\u0BB5\u0BC6\u0BB3\u0BCD\u0BB3\u0BBF 1oz' }, [tamil]), null);
+});
+
+test('different emoji keep names apart, and a joiner or variation selector changes nothing', () => {
+  assert.notEqual(matchName('\u{1F985} 1oz'), matchName('\u{1F43B} 1oz'));
+  assert.equal(matchName('\u{1F985}1oz'), matchName('\u{1F985} 1 oz'));
+  assert.equal(matchName('\u2764\uFE0F Bar'), matchName('\u2764 Bar'));
+  assert.equal(matchName('Silver\u200BEagle'), matchName('SilverEagle'));
+  const eagleEmoji = { id: 1, productName: '\u{1F985} 1oz', ozt: 1, quantity: 2 };
+  assert.equal(duplicateHoldings({ productName: '\u{1F43B} 1oz' }, [eagleEmoji]), null);
+});
+
+test('punctuation and everyday symbols in any script split words', () => {
+  assert.equal(matchName('Silver\u2013Eagle \u2605 1oz'), matchName('silver eagle 1 oz'));
+  assert.equal(matchName('\u201CEagle\u201D \u00D7 20'), 'eagle 20');
+  assert.equal(matchName('\u0630\u0647\u0628\u060C 1oz'), matchName('\u0630\u0647\u0628 1 oz'));
+  assert.equal(matchName('\u91D1\u6761\u3001\u718A\u732B'), matchName('\u91D1\u6761 \u718A\u732B'));
+  assert.equal(matchName('\u0938\u094B\u0928\u093E\u0964 1oz'), matchName('\u0938\u094B\u0928\u093E 1oz'));
+  assert.equal(matchName('$50 Gold Eagle'), '50 gold eagle');
+  assert.equal(matchName('1/10 oz'), '1/10 oz');
+  assert.equal(matchName('2.5 g'), '2.5 g');
+});
+
+test('Arabic and Hebrew names match with or without their vowel marks and tatweel', () => {
+  // \u0630\u0647\u0628 is dhahab, gold, written plain, with harakat and with a tatweel
+  assert.equal(matchName('\u0630\u064E\u0647\u064E\u0628 1oz'), matchName('\u0630\u0647\u0628 1oz'));
+  assert.equal(matchName('\u0630\u0647\u0640\u0640\u0628 1oz'), matchName('\u0630\u0647\u0628 1oz'));
+  assert.notEqual(matchName('\u0630\u0647\u0628 1oz'), matchName('\u0641\u0636\u0629 1oz'));
+  // zahav, gold, with and without niqqud
+  assert.equal(matchName('\u05D6\u05B8\u05D4\u05B8\u05D1 1oz'), matchName('\u05D6\u05D4\u05D1 1oz'));
+  // Devanagari vowel signs are letters, so sona and soni stay apart
+  assert.notEqual(matchName('\u0938\u094B\u0928\u093E 1oz'), matchName('\u0938\u094B\u0928\u0940 1oz'));
+});
+
+test('a spot the form filled itself never counts as typed, even after the date clears', () => {
+  const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
+  assert.match(app, /const spotTypedRef = useRef\(false\);/);
+  assert.match(app, /onChangeText=\{v => \{ spotLookupGate\.current\.keepSpot\(v\); spotTypedRef\.current = true;/);
+  // Every write of the spot the form makes itself clears the typed flag first
+  const fills = [...app.matchAll(/setForm\((?:prev|p) => (?:\(\{ \.\.\.(?:prev|p), spotPrice: (?!v \})|applyTodaysValue\()/g)];
+  assert.ok(fills.length >= 8);
+  for (const m of fills) {
+    assert.match(app.slice(Math.max(0, m.index - 60), m.index), /spotTypedRef\.current = false;\s*$/);
+  }
+  // A whole new form clears it too
+  for (const m of app.matchAll(/\n    setForm\(\{\n/g)) {
+    assert.match(app.slice(m.index - 40, m.index), /spotTypedRef\.current = false;$/);
+  }
+  // The date handler leaves the flag alone, so clearing a date can't make a filled spot count as typed
+  const date = app.slice(app.indexOf('const handleDateChange'), app.indexOf('const handleTimeChange'));
+  assert.ok(!/spotTypedRef\.current = true/.test(date));
 });

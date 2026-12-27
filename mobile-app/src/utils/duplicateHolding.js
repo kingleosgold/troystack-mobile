@@ -14,6 +14,29 @@
 // Shorter names, like "1 o" mid-typing, match too much to be worth a notice.
 const MIN_NAME_LENGTH = 3;
 
+// Characters that split words in a product name: ASCII and Latin-1
+// punctuation, spaces and symbols, the other scripts' punctuation, general
+// punctuation, currency signs, the math, arrow, shape and star blocks, and
+// the CJK and half or full width punctuation NFKD leaves. \u0001 and
+// \u0002 are skipped, since matchName holds a fraction slash and a decimal
+// dot in them. Every character not listed here is part of a word.
+const WORD_BREAKS = new RegExp('[' + [
+  '\\u0000\\u0003-\\u002F\\u003A-\\u0040\\u005B-\\u0060\\u007B-\\u00BF\\u00D7\\u00F7',
+  '\\u02C2-\\u02C5\\u02D2-\\u02DF\\u037E\\u0387',
+  '\\u055A-\\u055F\\u0589\\u058A\\u05BE\\u05C0\\u05C3\\u05C6\\u05F3\\u05F4',
+  '\\u0600-\\u060F\\u061B-\\u061F\\u066A-\\u066D\\u06D4\\u06DD\\u06DE\\u06E9',
+  '\\u0964\\u0965\\u0970\\u0DF4\\u0E3F\\u0E4F\\u0E5A\\u0E5B\\u10FB\\u104A\\u104B',
+  '\\u1360-\\u1368\\u166E\\u17D4-\\u17DB\\u1800-\\u180A',
+  '\\u2000-\\u206F\\u20A0-\\u20CF\\u2190-\\u2BFF\\u2E00-\\u2E7F',
+  '\\u3000-\\u3004\\u3008-\\u3020\\u3030\\u303D-\\u303F\\u30FB',
+  '\\uFE10-\\uFE19\\uFE30-\\uFE6F\\uFF01-\\uFF0F\\uFF1A-\\uFF20\\uFF3B-\\uFF40\\uFF5B-\\uFF65\\uFFE0-\\uFFEE\\uFFF0-\\uFFFF',
+].join('') + ']+', 'g');
+
+// Characters that drop without a space: zero width spaces and joiners, the
+// word joiner, the byte order mark, emoji variation selectors, Arabic's
+// tatweel and vowel marks and Hebrew's points.
+const SILENT = /[\u200B-\u200D\u2060\uFEFF\uFE00-\uFE0F\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g;
+
 /**
  * A product name reduced for matching: lower case, accents dropped and every
  * run of other characters one space, so "American  Silver-Eagle" matches
@@ -22,10 +45,14 @@ const MIN_NAME_LENGTH = 3;
  * "½ oz" reads as "1/2 oz". A whole number run into a fraction character
  * keeps its space, so "1½ oz" reads as "1 1/2 oz" and never "11/2 oz". A
  * letter run into a digit gets a space too, so "Eagle2024" matches "Eagle
- * 2024". Letters of other scripts stay, so two names in Chinese or Russian
- * that differ never reduce to the same weight alone. The trademark and
- * registered signs drop, so "Eagle™" matches "Eagle". A thousands comma in
- * a number drops, so "1,000 oz" matches "1000 oz".
+ * 2024". Only punctuation, spaces and the everyday symbols (currency, math,
+ * arrows, shapes, stars) split words, and every other character stays, so
+ * two names that differ in any script, or in an emoji, never reduce to the
+ * same weight alone. Arabic's tatweel and vowel marks drop, as Hebrew's
+ * points do, the way Latin accents drop. Joiners and emoji variation
+ * selectors drop without a space. The trademark and registered signs drop,
+ * so "Eagle™" matches "Eagle". A thousands comma in a number drops, so
+ * "1,000 oz" matches "1000 oz".
  */
 export function matchName(name) {
   return String(name ?? '')
@@ -40,7 +67,8 @@ export function matchName(name) {
     .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
     .replace(/(\d)\/(?=\d)/g, '$1\u0001')
     .replace(/(\d)\.(?=\d)/g, '$1\u0002')
-    .replace(/[^a-z0-9\u0001\u0002\u00DF-\u00F6\u00F8-\u024F\u0370-\u03FF\u0400-\u052F\u0590-\u06FF\u0900-\u097F\u0E00-\u0E7F\u1100-\u11FF\u3040-\u30FF\u3130-\u318F\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]+/g, ' ')
+    .replace(SILENT, '')
+    .replace(WORD_BREAKS, ' ')
     .replace(/([^ 0-9\u0001\u0002])(?=\d)/g, '$1 ')
     .replace(/(\d)(?=[^ 0-9\u0001\u0002])/g, '$1 ')
     .replace(/\u0001/g, '/')
