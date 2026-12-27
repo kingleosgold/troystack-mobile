@@ -222,6 +222,6 @@ test('resetForm drops any pending spot lookup', () => {
 });
 
 test('typing a spot keeps it from a pending lookup, taking today\'s value drops the lookup', () => {
-  assert.match(app, /onChangeText=\{v => \{ spotLookupGate\.current\.keepSpot\(v\); setForm\(p => \(\{ \.\.\.p, spotPrice: v \}\)\)/);
-  assert.match(app, /spotLookupGate\.current\.begin\(\);\n\s*setForm\(p => applyTodaysValue\(/);
+  assert.match(app, /onChangeText=\{v => \{ spotLookupGate\.current\.keepSpot\(v\); spotTypedRef\.current = true; setForm\(p => \(\{ \.\.\.p, spotPrice: v \}\)\)/);
+  assert.match(app, /spotLookupGate\.current\.begin\(\);\n\s*spotTypedRef\.current = false;\n\s*setForm\(p => applyTodaysValue\(/);
 });
