@@ -246,3 +246,70 @@ test('Arabic hamza forms stay apart, and a soft hyphen, a modifier apostrophe or
   assert.equal(matchName('Kookaburra\u02BCs'), matchName("Kookaburra's"));
   assert.equal(matchName('\u0001Eagle\u0002'), 'eagle');
 });
+
+test('emoji that sit inside the punctuation, arrow and shape blocks keep a name apart from its weight', () => {
+  const held = { id: 1, productName: '1 oz', ozt: 1, quantity: 1 };
+  const emoji = ['\u203C', '\u2049', '\u2194', '\u2195', '\u2196', '\u2197', '\u2198', '\u2199', '\u21A9', '\u21AA',
+    '\u25AA', '\u25AB', '\u25B6', '\u25C0', '\u25FB', '\u25FC', '\u25FD', '\u25FE', '\u3030', '\u303D'];
+  for (const e of emoji) {
+    for (const name of [`${e} 1oz`, `${e}\uFE0F 1 oz`, `${e}1oz`]) {
+      assert.notEqual(matchName(name), '1 oz', name);
+      assert.equal(duplicateHoldings({ productName: name }, [held]), null, name);
+    }
+  }
+  assert.equal(matchName('\u25B6\uFE0F 1oz'), matchName('\u25B6 1 oz'));
+  // Their neighbors in the same blocks still split words
+  assert.equal(matchName('Eagle\u2192 1oz'), 'eagle 1 oz');
+  assert.equal(matchName('Eagle \u25A0 1oz'), 'eagle 1 oz');
+  assert.equal(matchName('Eagle\u203B1oz'), 'eagle 1 oz');
+  // The copyright sign drops like the trademark signs
+  assert.equal(matchName('Eagle\u00A9 1oz'), matchName('Eagle 1oz'));
+  assert.equal(matchName('Eagle\u00A9\u2122\u00AE'), 'eagle');
+});
+
+test('a zero width character beside a fraction or decimal never splits the number', () => {
+  for (const z of ['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF', '\u00AD', '\uFE0F']) {
+    assert.equal(matchName(`1${z}/10 oz`), '1/10 oz', JSON.stringify(z));
+    assert.equal(matchName(`1/${z}10 oz`), '1/10 oz', JSON.stringify(z));
+    assert.equal(matchName(`2${z}.5 g`), '2.5 g', JSON.stringify(z));
+    assert.equal(matchName(`2.${z}5 g`), '2.5 g', JSON.stringify(z));
+    assert.equal(matchName(`1${z}\u00BD oz`), '1 1/2 oz', JSON.stringify(z));
+    assert.equal(matchName(`1${z}\u2044${z}10 oz`), '1/10 oz', JSON.stringify(z));
+    assert.equal(matchName(`1${z},000 oz`), '1000 oz', JSON.stringify(z));
+  }
+  const tenth = { id: 1, productName: '1/10 oz Gold Eagle', ozt: 0.1, quantity: 1 };
+  assert.ok(duplicateHoldings({ productName: '1/\u200B10 oz Gold Eagle' }, [tenth]));
+  const one = { id: 2, productName: '1 10 oz Gold Eagle', ozt: 1, quantity: 1 };
+  assert.equal(duplicateHoldings({ productName: '1/\u200B10 oz Gold Eagle' }, [one]), null);
+});
+
+test('a middle dot or an Arabic decimal separator between digits reads as a decimal dot', () => {
+  assert.equal(matchName('1\u00B75 g Bar'), '1.5 g bar');
+  assert.equal(matchName('1\u066B5 g Bar'), '1.5 g bar');
+  assert.notEqual(matchName('1\u066B5 g Bar'), matchName('1 5 g Bar'));
+  assert.notEqual(matchName('1\u00B75 g Bar'), matchName('15 g Bar'));
+  // Away from digits they still split words
+  assert.equal(matchName('Gold\u00B7Bar'), 'gold bar');
+  assert.equal(matchName('Gold \u00B7 1oz'), 'gold 1 oz');
+});
+
+test('the double exclamation and exclamation question emoji stay apart from each other and from punctuation', () => {
+  assert.notEqual(matchName('\u203C 1oz'), matchName('\u2049 1oz'));
+  assert.notEqual(matchName('\u203C 1oz'), matchName('!! 1oz'));
+  assert.equal(matchName('\u203C\uFE0F 1oz'), matchName('\u203C 1 oz'));
+});
+
+test('direction marks, a combining mark, a year before a middle dot and typed private use characters', () => {
+  for (const m of ['\u200E', '\u200F', '\u061C', '\u202A', '\u202C', '\u2066', '\u2069']) {
+    assert.equal(matchName(`1${m}/10 oz Gold Eagle`), '1/10 oz gold eagle', JSON.stringify(m));
+  }
+  assert.equal(matchName('1\u0301\u00BD oz'), '1 1/2 oz');
+  assert.equal(matchName('2024\u00B71oz'), '2024 1 oz');
+  assert.equal(matchName('1\u00B725 g'), '1.25 g');
+  assert.equal(matchName('100\u00B75 g'), '100.5 g');
+  assert.equal(matchName('1\u066C000 oz'), '1000 oz');
+  assert.notEqual(matchName('\uE000 1oz'), matchName('\u203C 1oz'));
+  assert.notEqual(matchName('\uE001 1oz'), matchName('\u2049 1oz'));
+  // A legal sign alone is the one symbol that reads as nothing
+  assert.equal(matchName('\u00A9 1oz'), '1 oz');
+});
