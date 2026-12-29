@@ -111,7 +111,7 @@ test('the add form shows the notice only on a new add and opens the holding thro
   const opens = findAll(iife, n => isCallTo(n, 'viewItemDetail'));
   assert.equal(opens.length, 1);
   assert.deepEqual(opens[0].node.arguments.map(dotted), ['held', 'heldMetal']);
-  const at = statementIn(opens[0].node, [iife, ...opens[0].parents]);
+  const at = statementIn(opens[0].node, opens[0].parents);
   assert.ok(at && at.index >= 2);
   assert.ok(isCallTo(at.body[at.index - 2].expression, 'resetForm'));
   const close = at.body[at.index - 1].expression;
@@ -306,14 +306,25 @@ test('a spot the form filled itself never counts as typed, even after the date c
 
   // Every other write of the spot clears the typed flag just before it. That
   // covers a whole new form, a spread that sets spotPrice and a helper that
-  // fills it. Helpers that leave spotPrice alone are checked below.
-  const writesSpot = arg => {
+  // fills it. Every setForm must be one of the shapes read here, so a new
+  // shape fails until this test learns it rather than slipping past.
+  const keepsSpot = new Set(['formAfterPriceChange', 'formAfterTodaysValueChange', 'formAfterMetalChange', 'applyQuickPick', 'formWithTypedPremium']);
+  const writesSpot = (arg, line) => {
     if (arg?.type === 'ObjectExpression') return true;
-    const out = arg?.type === 'ArrowFunctionExpression' || arg?.type === 'FunctionExpression' ? returnedExpression(arg) : null;
-    return objectHasKey(out, 'spotPrice') || isCallTo(out, 'applyTodaysValue');
+    const out = returnedExpression(arg);
+    if (out?.type === 'ObjectExpression') {
+      assert.ok(!out.properties.some(pr => pr.computed), `setForm at line ${line} has no computed key`);
+      return objectHasKey(out, 'spotPrice');
+    }
+    if (out?.type === 'CallExpression' && out.callee.type === 'Identifier') {
+      if (out.callee.name === 'applyTodaysValue') return true;
+      assert.ok(keepsSpot.has(out.callee.name), `setForm at line ${line} runs ${out.callee.name}, which the helper test below must check`);
+      return false;
+    }
+    assert.fail(`setForm at line ${line} has a shape this test can't read`);
   };
-  const fills = findAll(ast, n => isCallTo(n, 'setForm') && writesSpot(n.arguments[0]));
-  assert.ok(fills.length >= 12, `found ${fills.length}`);
+  const fills = findAll(ast, n => isCallTo(n, 'setForm') && writesSpot(n.arguments[0], n.loc.start.line));
+  assert.ok(fills.length >= 13, `found ${fills.length}`);
   let fromField = 0;
   for (const { node, parents } of fills) {
     const at = statementIn(node, parents);

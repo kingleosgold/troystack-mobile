@@ -96,6 +96,9 @@ export function statementIn(node, parents) {
       const index = body.indexOf(chain[i]);
       if (index >= 0) return { statement: chain[i], body, index };
     }
+    // A function boundary ends the search, so a node in an arrow with an
+    // expression body never borrows a statement from the code around it
+    if (/Function/.test(holder.type)) return null;
   }
   return null;
 }
