@@ -303,6 +303,10 @@ test('a spot the form filled itself never counts as typed, even after the date c
   const markAt = steps.indexOf(typed[0].node);
   const setAt = steps.findIndex(s => isCallTo(s.expression, 'setForm'));
   assert.ok(markAt >= 0 && setAt > markAt);
+  // The typed value also holds off a spot lookup still in flight, ahead of the set
+  const value = onChange.params[0].name;
+  const keepAt = steps.findIndex(s => isCallTo(s.expression, 'spotLookupGate.current.keepSpot') && dotted(s.expression.arguments[0]) === value);
+  assert.ok(keepAt >= 0 && keepAt < setAt, 'the field calls keepSpot with its value before setForm');
 
   // Every other write of the spot clears the typed flag just before it. That
   // covers a whole new form, a spread that sets spotPrice and a helper that
@@ -311,9 +315,20 @@ test('a spot the form filled itself never counts as typed, even after the date c
   const keepsSpot = new Set(['formAfterPriceChange', 'formAfterTodaysValueChange', 'formAfterMetalChange', 'applyQuickPick', 'formWithTypedPremium']);
   const writesSpot = (arg, line) => {
     if (arg?.type === 'ObjectExpression') return true;
+    const isFn = arg?.type === 'ArrowFunctionExpression' || arg?.type === 'FunctionExpression';
+    assert.ok(isFn, `setForm at line ${line} takes an object or an updater`);
+    // A block body reads only as a lone return, so a return inside an if can't hide
+    if (arg.body.type === 'BlockStatement') {
+      assert.ok(arg.body.body.length === 1 && arg.body.body[0].type === 'ReturnStatement', `setForm at line ${line} has a shape this test can't read`);
+    }
     const out = returnedExpression(arg);
     if (out?.type === 'ObjectExpression') {
-      assert.ok(!out.properties.some(pr => pr.computed), `setForm at line ${line} has no computed key`);
+      const param = arg.params[0]?.type === 'Identifier' ? arg.params[0].name : null;
+      for (const pr of out.properties) {
+        assert.ok(!pr.computed, `setForm at line ${line} has no computed key`);
+        // Only the previous form may be spread in, so a conditional spread can't slip a spot past
+        if (pr.type === 'SpreadElement') assert.ok(param && dotted(pr.argument) === param, `setForm at line ${line} spreads only the previous form`);
+      }
       return objectHasKey(out, 'spotPrice');
     }
     if (out?.type === 'CallExpression' && out.callee.type === 'Identifier') {
@@ -338,7 +353,8 @@ test('a spot the form filled itself never counts as typed, even after the date c
   // The date handler leaves the flag alone, so clearing a date can't make a filled spot count as typed
   const dates = declaratorsOf(ast, 'handleDateChange');
   assert.equal(dates.length, 1);
-  assert.equal(findAll(dates[0].node, n => isAssignment(n, 'spotTypedRef.current', true)).length, 0);
+  assert.equal(findAll(dates[0].node, n => n.type === 'AssignmentExpression' && dotted(n.left) === 'spotTypedRef.current'
+    && !(n.operator === '=' && n.right.type === 'BooleanLiteral' && n.right.value === false)).length, 0);
 });
 
 test('the form helpers setForm runs leave a typed spot as it was', () => {
