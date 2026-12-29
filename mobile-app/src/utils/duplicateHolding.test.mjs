@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { appAst, findAll, dotted, isCallTo, stringValue, isAssignment, declaratorsOf, statementIn, enclosingFunction, jsxAttr, returnedExpression, objectHasKey } from './appAst.mjs';
+import { formAfterTodaysValueChange } from './todaysValue.js';
+import { formAfterMetalChange, applyQuickPick } from './quickPicks.js';
+import { formAfterPriceChange, formWithTypedPremium } from './spotSave.js';
 import { matchName, duplicateHoldings, duplicateNote, formHasEntries } from './duplicateHolding.js';
 
 const eagle = (over = {}) => ({ id: 1, productName: 'American Silver Eagle', ozt: 1, quantity: 20, datePurchased: '2025-03-01', ...over });
@@ -82,15 +85,38 @@ test('the note gives the units, the purchases and that nothing merges', () => {
 });
 
 test('the add form shows the notice only on a new add and opens the holding through its detail view', () => {
-  const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
-  assert.match(app, /import \{ duplicateHoldings, duplicateNote, formHasEntries \} from '\.\/src\/utils\/duplicateHolding';/);
-  const at = app.indexOf('const dup = addFormDup;');
-  assert.ok(at > 0);
-  const before = app.slice(Math.max(0, at - 400), at);
-  assert.match(before, /\{!editingItem && \(\(\) => \{/);
-  const after = app.slice(at, at + 2500);
-  assert.match(after, /viewItemDetail\(held, heldMetal\)/);
-  assert.match(after, /resetForm\(\);\s*setShowAddModal\(false\);/);
+  const ast = appAst();
+  const imp = ast.program.body.find(s => s.type === 'ImportDeclaration' && s.source.value === './src/utils/duplicateHolding');
+  assert.ok(imp, 'App.js imports the duplicate check');
+  const names = imp.specifiers.map(s => s.imported?.name);
+  for (const name of ['duplicateHoldings', 'duplicateNote', 'formHasEntries']) assert.ok(names.includes(name), name);
+
+  // The notice reads the memo and draws only behind !editingItem
+  const dups = declaratorsOf(ast, 'dup').filter(({ node }) => dotted(node.init) === 'addFormDup');
+  assert.equal(dups.length, 1);
+  const { parents } = dups[0];
+  const iife = enclosingFunction(parents);
+  const call = parents[parents.indexOf(iife) - 1];
+  assert.equal(call.type, 'CallExpression');
+  assert.equal(call.callee, iife);
+  const gate = parents[parents.indexOf(call) - 1];
+  assert.equal(gate.type, 'LogicalExpression');
+  assert.equal(gate.operator, '&&');
+  assert.equal(gate.right, call);
+  assert.equal(gate.left.type, 'UnaryExpression');
+  assert.equal(gate.left.operator, '!');
+  assert.equal(dotted(gate.left.argument), 'editingItem');
+
+  // Opening the holding clears and closes the form, then opens its detail view
+  const opens = findAll(iife, n => isCallTo(n, 'viewItemDetail'));
+  assert.equal(opens.length, 1);
+  assert.deepEqual(opens[0].node.arguments.map(dotted), ['held', 'heldMetal']);
+  const at = statementIn(opens[0].node, opens[0].parents);
+  assert.ok(at && at.index >= 2);
+  assert.ok(isCallTo(at.body[at.index - 2].expression, 'resetForm'));
+  const close = at.body[at.index - 1].expression;
+  assert.ok(isCallTo(close, 'setShowAddModal'));
+  assert.equal(close.arguments[0].value, false);
 });
 
 test('a weight run into its unit and a fraction character still match', () => {
@@ -151,11 +177,57 @@ test('a spot someone typed counts as an entry and the form\'s own fill does not'
 });
 
 test('the add form works the match out once per name, weight, metal or stack change and reads it to a screen reader', () => {
-  const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
-  assert.match(app, /const addFormDup = useMemo\(\(\) => \{\s*if \(!showAddModal \|\| editingItem\) return null;/);
-  assert.match(app, /const note = duplicateNote\(addFormDup\);\s*const t = setTimeout\(\(\) => AccessibilityInfo\.announceForAccessibility\(note\), 600\);/);
-  assert.match(app, /formHasEntries\(form, \{ spotTyped: spotTypedRef\.current \}\)/);
-  assert.match(app, /Alert\.alert\('Your stack just updated'/);
+  const ast = appAst();
+  const memos = declaratorsOf(ast, 'addFormDup');
+  assert.equal(memos.length, 1);
+  const memo = memos[0].node.init;
+  assert.ok(isCallTo(memo, 'useMemo'));
+  const first = memo.arguments[0].body.body[0];
+  assert.equal(first.type, 'IfStatement');
+  assert.equal(first.test.type, 'LogicalExpression');
+  assert.equal(first.test.operator, '||');
+  assert.equal(first.test.left.operator, '!');
+  assert.equal(dotted(first.test.left.argument), 'showAddModal');
+  assert.equal(dotted(first.test.right), 'editingItem');
+  const bail = first.consequent.type === 'BlockStatement' ? first.consequent.body[0] : first.consequent;
+  assert.equal(bail.type, 'ReturnStatement');
+  assert.equal(bail.argument.type, 'NullLiteral');
+  const deps = memo.arguments[1].elements.map(dotted);
+  for (const dep of ['showAddModal', 'editingItem', 'form.productName', 'form.ozt', 'metalTab', 'silverItems', 'goldItems', 'platinumItems', 'palladiumItems']) {
+    assert.ok(deps.includes(dep), dep);
+  }
+
+  // The note is read a beat after it appears, and the wait is cleared on cleanup
+  const notes = declaratorsOf(ast, 'note').filter(({ node }) => isCallTo(node.init, 'duplicateNote') && dotted(node.init.arguments[0]) === 'addFormDup');
+  assert.equal(notes.length, 1);
+  const at = statementIn(notes[0].node, notes[0].parents);
+  const timer = at.body[at.index + 1].declarations[0];
+  assert.ok(isCallTo(timer.init, 'setTimeout'));
+  const speak = returnedExpression(timer.init.arguments[0]);
+  assert.ok(isCallTo(speak, 'AccessibilityInfo.announceForAccessibility'));
+  assert.equal(dotted(speak.arguments[0]), 'note');
+  assert.equal(timer.init.arguments[1].value, 600);
+  const cleanup = returnedExpression(at.body[at.index + 2].argument);
+  assert.ok(isCallTo(cleanup, 'clearTimeout'));
+  const effect = enclosingFunction(notes[0].parents);
+  assert.ok(findAll(ast, n => isCallTo(n, 'useEffect') && n.arguments[0] === effect).length === 1);
+
+  // Leaving a typed form asks first, and a spot the user typed counts
+  const asks = findAll(ast, n => isCallTo(n, 'formHasEntries'));
+  assert.equal(asks.length, 1);
+  const [formArg, opts] = asks[0].node.arguments;
+  assert.equal(dotted(formArg), 'form');
+  const spotTyped = opts.properties.find(p => p.key.name === 'spotTyped');
+  assert.equal(dotted(spotTyped.value), 'spotTypedRef.current');
+
+  // A stack that changed under the sheet stops the open and says why
+  const stale = findAll(ast, n => isCallTo(n, 'Alert.alert') && stringValue(n.arguments[0]) === 'Your stack just updated');
+  assert.equal(stale.length, 1);
+  const guard = stale[0].parents.findLast(p => p.type === 'IfStatement');
+  assert.equal(guard.test.operator, '!==');
+  assert.equal(dotted(guard.test.left), 'stackGenRef.current');
+  assert.equal(dotted(guard.test.right), 'drawnGen');
+  assert.ok(guard.consequent.body.some(s => s.type === 'ReturnStatement'));
 });
 
 test('names in more scripts keep their letters and split from a weight run into them', () => {
@@ -213,22 +285,94 @@ test('Arabic and Hebrew names match with or without their vowel marks and tatwee
 });
 
 test('a spot the form filled itself never counts as typed, even after the date clears', () => {
-  const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
-  assert.match(app, /const spotTypedRef = useRef\(false\);/);
-  assert.match(app, /onChangeText=\{v => \{ spotLookupGate\.current\.keepSpot\(v\); spotTypedRef\.current = true;/);
-  // Every write of the spot the form makes itself clears the typed flag first
-  const fills = [...app.matchAll(/setForm\((?:prev|p) => (?:\(\{ \.\.\.(?:prev|p), spotPrice: (?!v \})|applyTodaysValue\()/g)];
-  assert.ok(fills.length >= 8);
-  for (const m of fills) {
-    assert.match(app.slice(Math.max(0, m.index - 60), m.index), /spotTypedRef\.current = false;\s*$/);
+  const ast = appAst();
+  const refs = declaratorsOf(ast, 'spotTypedRef');
+  assert.equal(refs.length, 1);
+  assert.ok(isCallTo(refs[0].node.init, 'useRef'));
+  assert.equal(refs[0].node.init.arguments[0].value, false);
+
+  // Only the Spot at Purchase field marks the spot as typed, before it sets it
+  const typed = findAll(ast, n => n.type === 'ExpressionStatement' && isAssignment(n, 'spotTypedRef.current', true));
+  assert.equal(typed.length, 1);
+  const field = typed[0].parents.findLast(p => p.type === 'JSXOpeningElement');
+  assert.equal(field.name.name, 'FloatingInput');
+  assert.equal(jsxAttr(field, 'label'), 'Spot at Purchase');
+  const onChange = jsxAttr(field, 'onChangeText');
+  assert.equal(enclosingFunction(typed[0].parents), onChange);
+  const steps = onChange.body.body;
+  const markAt = steps.indexOf(typed[0].node);
+  const setAt = steps.findIndex(s => isCallTo(s.expression, 'setForm'));
+  assert.ok(markAt >= 0 && setAt > markAt);
+  // The typed value also holds off a spot lookup still in flight, ahead of the set
+  const value = onChange.params[0].name;
+  const keepAt = steps.findIndex(s => isCallTo(s.expression, 'spotLookupGate.current.keepSpot') && dotted(s.expression.arguments[0]) === value);
+  assert.ok(keepAt >= 0 && keepAt < setAt, 'the field calls keepSpot with its value before setForm');
+
+  // Every other write of the spot clears the typed flag just before it. That
+  // covers a whole new form, a spread that sets spotPrice and a helper that
+  // fills it. Every setForm must be one of the shapes read here, so a new
+  // shape fails until this test learns it rather than slipping past.
+  const keepsSpot = new Set(['formAfterPriceChange', 'formAfterTodaysValueChange', 'formAfterMetalChange', 'applyQuickPick', 'formWithTypedPremium']);
+  const writesSpot = (arg, line) => {
+    if (arg?.type === 'ObjectExpression') return true;
+    const isFn = arg?.type === 'ArrowFunctionExpression' || arg?.type === 'FunctionExpression';
+    assert.ok(isFn, `setForm at line ${line} takes an object or an updater`);
+    // A block body reads only as a lone return, so a return inside an if can't hide
+    if (arg.body.type === 'BlockStatement') {
+      assert.ok(arg.body.body.length === 1 && arg.body.body[0].type === 'ReturnStatement', `setForm at line ${line} has a shape this test can't read`);
+    }
+    const out = returnedExpression(arg);
+    if (out?.type === 'ObjectExpression') {
+      const param = arg.params[0]?.type === 'Identifier' ? arg.params[0].name : null;
+      for (const pr of out.properties) {
+        assert.ok(!pr.computed, `setForm at line ${line} has no computed key`);
+        // Only the previous form may be spread in, so a conditional spread can't slip a spot past
+        if (pr.type === 'SpreadElement') assert.ok(param && dotted(pr.argument) === param, `setForm at line ${line} spreads only the previous form`);
+      }
+      return objectHasKey(out, 'spotPrice');
+    }
+    if (out?.type === 'CallExpression' && out.callee.type === 'Identifier') {
+      if (out.callee.name === 'applyTodaysValue') return true;
+      assert.ok(keepsSpot.has(out.callee.name), `setForm at line ${line} runs ${out.callee.name}, which the helper test below must check`);
+      return false;
+    }
+    assert.fail(`setForm at line ${line} has a shape this test can't read`);
+  };
+  const fills = findAll(ast, n => isCallTo(n, 'setForm') && writesSpot(n.arguments[0], n.loc.start.line));
+  assert.ok(fills.length >= 13, `found ${fills.length}`);
+  let fromField = 0;
+  for (const { node, parents } of fills) {
+    const at = statementIn(node, parents);
+    assert.ok(at && at.statement.expression === node, `setForm at line ${node.loc.start.line} is its own statement`);
+    const before = at.body[at.index - 1];
+    if (at.body === steps) { fromField += 1; continue; }
+    assert.ok(isAssignment(before, 'spotTypedRef.current', false), `setForm at line ${node.loc.start.line} clears the typed flag first`);
   }
-  // A whole new form clears it too
-  for (const m of app.matchAll(/\n    setForm\(\{\n/g)) {
-    assert.match(app.slice(m.index - 40, m.index), /spotTypedRef\.current = false;$/);
-  }
+  assert.equal(fromField, 1);
+
   // The date handler leaves the flag alone, so clearing a date can't make a filled spot count as typed
-  const date = app.slice(app.indexOf('const handleDateChange'), app.indexOf('const handleTimeChange'));
-  assert.ok(!/spotTypedRef\.current = true/.test(date));
+  const dates = declaratorsOf(ast, 'handleDateChange');
+  assert.equal(dates.length, 1);
+  assert.equal(findAll(dates[0].node, n => n.type === 'AssignmentExpression' && dotted(n.left) === 'spotTypedRef.current'
+    && !(n.operator === '=' && n.right.type === 'BooleanLiteral' && n.right.value === false)).length, 0);
+});
+
+test('the form helpers setForm runs leave a typed spot as it was', () => {
+  const ast = appAst();
+  const helpers = new Set();
+  for (const { node } of findAll(ast, n => isCallTo(n, 'setForm'))) {
+    const out = returnedExpression(node.arguments[0]);
+    if (out?.type === 'CallExpression' && out.callee.type === 'Identifier') helpers.add(out.callee.name);
+  }
+  helpers.delete('applyTodaysValue');
+  const known = { formAfterPriceChange, formAfterTodaysValueChange, formAfterMetalChange, applyQuickPick, formWithTypedPremium };
+  for (const name of helpers) assert.ok(known[name], `${name} is checked here`);
+  const form = { productName: 'American Silver Eagle', ozt: '1', quantity: '2', unitPrice: '80', spotPrice: '76.12', premium: '3.88', costBasis: '' };
+  assert.equal(formAfterPriceChange(form).spotPrice, '76.12');
+  assert.equal(formAfterTodaysValueChange({ ...form, todaysValueFor: { metal: 'gold', ozt: '1', value: '80' } }, 'silver', '2026-12-29').spotPrice, '76.12');
+  assert.equal(formAfterMetalChange(form, 'silver').spotPrice, '76.12');
+  assert.equal(applyQuickPick(form, { productName: 'Canadian Silver Maple Leaf', ozt: 1 }).spotPrice, '76.12');
+  assert.equal(formWithTypedPremium(form, '5').spotPrice, '76.12');
 });
 
 test('a name that is a symbol and a weight never matches the weight alone', () => {
