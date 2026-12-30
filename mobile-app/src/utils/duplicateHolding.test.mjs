@@ -313,3 +313,16 @@ test('direction marks, a combining mark, a year before a middle dot and typed pr
   // A legal sign alone is the one symbol that reads as nothing
   assert.equal(matchName('\u00A9 1oz'), '1 oz');
 });
+
+test('a middle dot after a number grouped with thousands commas reads as a decimal dot', () => {
+  assert.equal(matchName('1,000\u00B75 g Bar'), '1000.5 g bar');
+  assert.equal(matchName('1,000\u00B75 g Bar'), matchName('1000.5 g Bar'));
+  assert.equal(matchName('1\u066C000\u00B75 g'), '1000.5 g');
+  assert.equal(matchName('12,345,678\u00B79 g'), '12345678.9 g');
+  assert.notEqual(matchName('1,000\u00B75 g Bar'), matchName('1000 5 g Bar'));
+  // An ungrouped run of four digits or more still breaks, as before.
+  assert.equal(matchName('2024\u00B71oz'), '2024 1 oz');
+  assert.equal(matchName('1,0000\u00B75 g'), '1 0000 5 g');
+  // A comma that isn't a thousands group leaves the dot to the last group.
+  assert.equal(matchName('12,34\u00B75 g'), '12 34.5 g');
+});

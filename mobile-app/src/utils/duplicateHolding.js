@@ -68,7 +68,8 @@ const SILENT = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\u061C\uFEFF
  * matches "Eagle". A middle dot or Arabic decimal separator between digits
  * reads as a decimal dot, so "1·5 g" and "1\u066B5 g" match "1.5 g". A middle
  * dot after four digits or more stays a word break, so "2024·1oz" reads as
- * "2024 1 oz". A thousands comma or Arabic thousands sign in a number drops,
+ * "2024 1 oz", but one after a number grouped with thousands commas is a
+ * decimal dot, so "1,000·5 g" reads as "1000.5 g". A thousands comma or Arabic thousands sign in a number drops,
  * so "1,000 oz" matches "1000 oz". The copyright, registered and trademark
  * signs are the one exception to a symbol keeping a name apart, so "© 1oz"
  * still reads as "1 oz", since a name made only of a legal sign isn't a real
@@ -90,10 +91,10 @@ export function matchName(name) {
     .toLowerCase()
     .replace(/(\d)(?=[a-z])/g, '$1 ')
     .replace(/([a-z])(?=\d)/g, '$1 ')
+    .replace(/(^|\D)(\d{1,3}(?:[,\u066C]\d{3})*)\u00B7(?=\d)/g, '$1$2\u0002')
     .replace(/(\d)[,\u066C](?=\d{3}(?!\d))/g, '$1')
     .replace(/(\d)\/(?=\d)/g, '$1\u0001')
     .replace(/(\d)[.\u066B](?=\d)/g, '$1\u0002')
-    .replace(/(^|\D)(\d{1,3})\u00B7(?=\d)/g, '$1$2\u0002')
     .replace(WORD_BREAKS, ' ')
     .replace(/([^ 0-9\u0001\u0002])(?=\d)/g, '$1 ')
     .replace(/(\d)(?=[^ 0-9\u0001\u0002])/g, '$1 ')
